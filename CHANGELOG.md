@@ -1,3 +1,18 @@
+## Unreleased
+
+Bugs
+
+- useAxios: once `abort()` runs, a response or failure that still arrives (an async interceptor, or an adapter that ignores the cancel token) no longer overwrites `response`, `error` or `errorResponse`
+- useAxios / useErrorResponse: a rejection that is not an `AxiosError` (an interceptor rejecting with a string, `null` or `undefined`) becomes an `Error` carrying that value as `message` and `cause`, instead of a `TypeError`
+- useAsyncAxiosGenerator: a `page_size` that is not a positive number now rejects with a `RangeError` instead of requesting pages forever
+- useAsyncAxiosGenerator: a non-`Error` rejection is wrapped with the original value as `cause`
+- AxiosPlugin: `setInstance` no longer throws when called detached from the class (`const { setInstance } = AxiosPlugin`)
+
+Types
+
+- objectToFormData / objectToQueryString: accept values typed with an `interface`, which have no index signature and were rejected by `Record<string, unknown>`
+- useAxios / useAsyncAxios / useAsyncAxiosGenerator: the request config argument is optional
+
 ## 0.8.10 (2026-11-04)
 
 Bugs

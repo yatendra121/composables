@@ -130,6 +130,21 @@ describe("useErrorResponse", () => {
         }
     );
 
+    test.each([
+        ["undefined", undefined, "undefined"],
+        ["null", null, "null"],
+        ["a string", "nope", "nope"]
+    ])("throws a normal Error when rejected with %s", async (_label, value, message) => {
+        const { getErrorResponse } = useErrorResponse();
+
+        const thrown = await getErrorResponse(value as unknown as AxiosError).catch((e) => e);
+
+        expect(thrown).toBeInstanceOf(Error);
+        expect(thrown).not.toBeInstanceOf(TypeError);
+        expect(thrown.message).toBe(message);
+        expect(thrown.cause).toBe(value);
+    });
+
     test("throws and logs when there is no response (network error)", async () => {
         const errorSpy = vi.spyOn(console, "error");
         const { getErrorResponse } = useErrorResponse();

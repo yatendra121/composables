@@ -36,6 +36,15 @@ describe("AxiosPlugin", () => {
         expect(AxiosPlugin.getInstance()).toBe(custom);
     });
 
+    test("setInstance works when called detached from the class", () => {
+        const custom = axios.create({ baseURL: "https://detached.test" });
+        const { setInstance } = AxiosPlugin;
+
+        setInstance(custom);
+
+        expect(AxiosPlugin.getInstance()).toBe(custom);
+    });
+
     test("exposes axios.CancelToken as `cancelToken`", () => {
         expect(cancelToken).toBe(axios.CancelToken);
     });

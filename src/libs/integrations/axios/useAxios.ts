@@ -1,11 +1,11 @@
 import { ref, shallowRef } from "vue";
-import axios, { AxiosError, AxiosInstance, CancelTokenSource } from "axios";
+import axios from "axios";
 import { AxiosPlugin } from "./plugin";
 import useErrorResponse from "./useErrorResponse";
 import { objectToQueryString } from "../../core/form";
 
 import type { Ref } from "vue";
-import type { RawAxiosRequestConfig } from "axios";
+import type { AxiosError, AxiosInstance, CancelTokenSource, RawAxiosRequestConfig } from "axios";
 
 export interface UseAxiosReturn<T, E> {
     response: Ref<T | undefined>;
@@ -24,7 +24,7 @@ export interface UseAxiosReturn<T, E> {
 
 export function useAxios<T = any, E = any>(
     url: string,
-    args: RawAxiosRequestConfig
+    args: RawAxiosRequestConfig = {}
 ): UseAxiosReturn<T, E> {
     const instance: AxiosInstance = AxiosPlugin.getInstance();
 
@@ -45,15 +45,18 @@ export function useAxios<T = any, E = any>(
         isFinished.value = true;
     };
 
+    // Once aborted the state is final: a request that settles anyway (an async
+    // interceptor, or an adapter that ignores the cancel token) must not overwrite it.
     instance<T>(url, { ...args, cancelToken: cancelToken.token })
         .then((res) => {
+            if (aborted.value) return;
             response.value = res.data;
         })
-        .catch(async (e: AxiosError<E>) => {
-            if (axios.isCancel(e)) return;
+        .catch(async (e: unknown) => {
+            if (aborted.value || axios.isCancel(e)) return;
             const { getErrorResponse } = useErrorResponse();
             try {
-                const { eResponse } = await getErrorResponse<E>(e);
+                const { eResponse } = await getErrorResponse<E>(e as AxiosError<E>);
                 errorResponse.value = eResponse.value;
             } catch (unhandled: unknown) {
                 // getErrorResponse throws for anything but 400/401/422. Nothing awaits
@@ -83,7 +86,7 @@ export function useAxios<T = any, E = any>(
 
 export async function useAsyncAxios<T = unknown>(
     url: string,
-    args: RawAxiosRequestConfig,
+    args: RawAxiosRequestConfig = {},
     option: { cancelToken: CancelTokenSource } = {
         cancelToken: axios.CancelToken.source()
     }
@@ -98,7 +101,7 @@ export async function useAsyncAxios<T = unknown>(
 export interface AsyncAxiosGeneratorOptions<T> {
     /** Extra query params merged into every request. Not mutated. */
     queryParams?: Record<string, unknown>;
-    /** Number of records per page. Sent as `page_size`; override via `queryParams`. */
+    /** Records per page, a positive number. Sent as `page_size`; override via `queryParams`. */
     page_size: number;
     /** 1-based page to start from. Defaults to 1. */
     page?: number;
@@ -123,9 +126,15 @@ const defaultGetTotalCount = <T>(response: T): number | undefined =>
  */
 export async function* useAsyncAxiosGenerator<T = unknown>(
     url: string,
-    args: RawAxiosRequestConfig,
+    args: RawAxiosRequestConfig = {},
     option: AsyncAxiosGeneratorOptions<T> = { page_size: 10 }
 ): AsyncGenerator<T, void, number | undefined> {
+    // With no positive page size the stop condition can never hold, so the
+    // generator would request pages forever.
+    const pageSize = Number(option.page_size);
+    if (!Number.isFinite(pageSize) || pageSize <= 0) {
+        throw new RangeError(`page_size must be a positive number, got ${String(option.page_size)}`);
+    }
     const getTotalCount = option.getTotalCount ?? defaultGetTotalCount;
     let page = option.page ?? 1;
     let dataFinished = false;
@@ -141,11 +150,11 @@ export async function* useAsyncAxiosGenerator<T = unknown>(
                 args
             );
         } catch (e: unknown) {
-            throw e instanceof Error ? e : new Error(String(e));
+            throw e instanceof Error ? e : new Error(String(e), { cause: e });
         }
 
         const total = getTotalCount(response);
-        if (total !== undefined && option.page_size * page >= total) {
+        if (total !== undefined && pageSize * page >= total) {
             dataFinished = true;
         }
 

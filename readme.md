@@ -174,7 +174,7 @@ Imported from `@qnx/composables/axios`.
 #### useAxios
 
 ```ts
-useAxios<T>(url: string, config: RawAxiosRequestConfig): UseAxiosReturn<T, E>
+useAxios<T, E>(url: string, config?: RawAxiosRequestConfig): UseAxiosReturn<T, E>
 ```
 
 | Returned Ref / Method | Type              | Description                           |
@@ -194,14 +194,16 @@ useAxios<T>(url: string, config: RawAxiosRequestConfig): UseAxiosReturn<T, E>
 #### useAsyncAxios
 
 ```ts
-useAsyncAxios<T>(url: string, config: RawAxiosRequestConfig): Promise<T>
+useAsyncAxios<T>(url: string, config?: RawAxiosRequestConfig, option?: { cancelToken: CancelTokenSource }): Promise<T>
 ```
 
 #### useAsyncAxiosGenerator
 
 ```ts
-useAsyncAxiosGenerator<T>(url, config, { queryParams, page_size, page?, delay?, getTotalCount? }): AsyncGenerator<T>
+useAsyncAxiosGenerator<T>(url, config?, { queryParams?, page_size, page?, delay?, getTotalCount? }): AsyncGenerator<T>
 ```
+
+`page_size` must be a positive number; anything else rejects with a `RangeError` on the first `.next()`. Without a total (see `getTotalCount`, which reads `response.data.total` by default) the generator never stops on its own, so stop iterating yourself.
 
 #### useErrorResponse
 

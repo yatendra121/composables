@@ -1,13 +1,16 @@
 const isValidDate = (value: Date) => !Number.isNaN(value.getTime());
 
-export const objectToFormData = (obj: Record<string, unknown>, form?: FormData, namespace?: string): FormData => {
+// Inputs are typed `object`, not `Record<string, unknown>`: a value typed with an
+// `interface` has no index signature and would not be assignable to a Record.
+export const objectToFormData = (obj: object, form?: FormData, namespace?: string): FormData => {
     const fd = form ?? new FormData();
+    const source = obj as Record<string, unknown>;
 
-    for (const property in obj) {
-        if (!Object.hasOwn(obj, property)) continue;
+    for (const property in source) {
+        if (!Object.hasOwn(source, property)) continue;
 
         const formKey = namespace ? `${namespace}[${property}]` : property;
-        const value = obj[property];
+        const value = source[property];
 
         if (value instanceof Date) {
             if (isValidDate(value)) fd.append(formKey, value.toISOString());
@@ -15,7 +18,7 @@ export const objectToFormData = (obj: Record<string, unknown>, form?: FormData, 
             // Covers File too: FormData keeps a File's own name.
             fd.append(formKey, value);
         } else if (value !== null && typeof value === "object") {
-            objectToFormData(value as Record<string, unknown>, fd, formKey);
+            objectToFormData(value, fd, formKey);
         } else if (value || value === 0 || value === false) {
             fd.append(formKey, String(value));
         }
@@ -24,19 +27,20 @@ export const objectToFormData = (obj: Record<string, unknown>, form?: FormData, 
     return fd;
 };
 
-export const objectToQueryString = (obj: Record<string, unknown>, prefix?: string): string => {
+export const objectToQueryString = (obj: object, prefix?: string): string => {
     const str: string[] = [];
+    const source = obj as Record<string, unknown>;
 
-    for (const p in obj) {
-        if (!Object.hasOwn(obj, p)) continue;
+    for (const p in source) {
+        if (!Object.hasOwn(source, p)) continue;
 
         const k = prefix ? `${prefix}[${p}]` : p;
-        const raw = obj[p];
+        const raw = source[p];
         // A Date has no own keys, so it would otherwise recurse into nothing and vanish.
         const v = raw instanceof Date ? (isValidDate(raw) ? raw.toISOString() : "") : raw;
         const value =
             v !== null && typeof v === "object"
-                ? objectToQueryString(v as Record<string, unknown>, k)
+                ? objectToQueryString(v, k)
                 : `${encodeURIComponent(k)}=${encodeURIComponent(String(v ?? ""))}`;
         if (value) {
             str.push(value);

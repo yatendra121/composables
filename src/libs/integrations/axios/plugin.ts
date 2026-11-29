@@ -13,7 +13,8 @@ class AxiosPlugin {
     }
 
     static setInstance(instance: AxiosInstance): void {
-        this.instance = instance;
+        // Not `this`: a detached call (`const { setInstance } = AxiosPlugin`) has no `this`.
+        AxiosPlugin.instance = instance;
     }
 }
 

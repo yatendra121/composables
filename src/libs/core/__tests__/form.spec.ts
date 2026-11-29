@@ -1,6 +1,12 @@
 import { objectToFormData, objectToQueryString } from "../form";
 import { describe, expect, test, it, vi } from "vitest";
 
+/** Declared as an interface on purpose: interfaces have no implicit index signature. */
+interface Profile {
+    name: string;
+    address: { city: string };
+}
+
 describe("objectToFormData", () => {
     test("returns a FormData instance", () => {
         const formData = objectToFormData({ firstName: "John", lastName: "Doe" });
@@ -146,6 +152,20 @@ describe("objectToFormData", () => {
 
         expect(formData.get("own")).toBe("yes");
         expect(formData.get("inherited")).toBeNull();
+    });
+});
+
+describe("interface-typed input", () => {
+    const profile: Profile = { name: "Jo", address: { city: "Pune" } };
+
+    test("objectToFormData accepts a value typed with an interface", () => {
+        const fd = objectToFormData(profile);
+        expect(fd.get("name")).toBe("Jo");
+        expect(fd.get("address[city]")).toBe("Pune");
+    });
+
+    test("objectToQueryString accepts a value typed with an interface", () => {
+        expect(objectToQueryString(profile)).toBe("name=Jo&address%5Bcity%5D=Pune");
     });
 });
 

@@ -27,8 +27,11 @@ export default function useErrorResponse() {
         const statusText = shallowRef<string | undefined>();
         const errorResponse = shallowRef<T>();
 
-        if (response.response) {
-            const r = response.response;
+        // An interceptor or adapter can reject with anything, not only an AxiosError.
+        const r = (response as AxiosError<T> | null | undefined)?.response;
+        const message = (response as AxiosError<T> | null | undefined)?.message ?? String(response);
+
+        if (r) {
             status.value = r.status;
             statusText.value = r.statusText;
 
@@ -37,11 +40,11 @@ export default function useErrorResponse() {
             } else if (r.status === 401) {
                 executeFunction(unauthenticationError);
             } else {
-                throw new Error(response.message, { cause: response });
+                throw new Error(message, { cause: response });
             }
         } else {
-            console.error("API Error (No response):", response.message);
-            throw new Error(response.message, { cause: response });
+            console.error("API Error (No response):", message);
+            throw new Error(message, { cause: response });
         }
 
         return { status, statusText, eResponse: errorResponse };

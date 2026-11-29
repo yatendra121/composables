@@ -151,6 +151,61 @@ describe("useAxios", () => {
         expect(isFinished.value).toBe(true);
     });
 
+    test("a response that settles after abort() does not overwrite the aborted state", async () => {
+        let settle!: (value: { data: unknown }) => void;
+        setAxiosInstance(
+            vi.fn(() => new Promise((resolve) => (settle = resolve))) as unknown as AxiosInstance
+        );
+
+        const { response, aborted, abort } = useAxios("/x", { method: "GET" });
+        // The response is already on its way when abort() runs.
+        settle({ data: { id: 1 } });
+        abort();
+        await flush();
+
+        expect(aborted.value).toBe(true);
+        expect(response.value).toBeUndefined();
+    });
+
+    test("a failure that settles after abort() leaves error and errorResponse empty", async () => {
+        let fail!: (reason: unknown) => void;
+        setAxiosInstance(
+            vi.fn(() => new Promise((_resolve, reject) => (fail = reject))) as unknown as AxiosInstance
+        );
+
+        const { error, errorResponse, abort } = useAxios("/x", { method: "GET" });
+        fail({ message: "boom", response: { status: 500 } });
+        abort();
+        await flush();
+        await flush();
+
+        expect(error.value).toBeUndefined();
+        expect(errorResponse.value).toBeUndefined();
+    });
+
+    test("captures a non-AxiosError rejection in `error`", async () => {
+        setAxiosInstance(rejectingInstance("interceptor said no"));
+
+        const { error, isFinished } = useAxios("/x", { method: "GET" });
+        await flush();
+        await flush();
+
+        expect(error.value?.message).toBe("interceptor said no");
+        expect(error.value?.cause).toBe("interceptor said no");
+        expect(isFinished.value).toBe(true);
+    });
+
+    test("the request config is optional", async () => {
+        const { instance, calls } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+
+        const { response } = useAxios("/x");
+        await flush();
+
+        expect(response.value).toEqual({ ok: true });
+        expect(calls[0].config.cancelToken).toBeDefined();
+    });
+
     test("ignores cancellation errors (leaves errorResponse empty)", async () => {
         // axios.isCancel() keys off __CANCEL__.
         setAxiosInstance(rejectingInstance({ __CANCEL__: true, message: "canceled" }));
@@ -199,6 +254,13 @@ describe("useAsyncAxios", () => {
         await useAsyncAxios("/x", { method: "GET" }, { cancelToken: source });
 
         expect(calls[0].config.cancelToken).toBe(source.token);
+    });
+
+    test("the request config is optional", async () => {
+        const { instance } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+
+        await expect(useAsyncAxios("/x")).resolves.toEqual({ ok: true });
     });
 
     test("defaults to a generated cancel token when none is supplied", async () => {
@@ -397,5 +459,38 @@ describe("useAsyncAxiosGenerator", () => {
         const gen = useAsyncAxiosGenerator("/users", { method: "GET" }, { page_size: 10 });
 
         await expect(gen.next()).rejects.toThrow("[object Object]");
+    });
+
+    test("keeps a non-Error rejection as the cause of the wrapping Error", async () => {
+        const failure = { code: "ECONN" };
+        setAxiosInstance(rejectingInstance(failure));
+
+        const gen = useAsyncAxiosGenerator("/users", { method: "GET" }, { page_size: 10 });
+
+        await expect(gen.next()).rejects.toMatchObject({ cause: failure });
+    });
+
+    test.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY])(
+        "rejects page_size %s instead of requesting pages forever",
+        async (pageSize) => {
+            const { instance, calls } = recordingInstance({ data: { total: 25 } });
+            setAxiosInstance(instance);
+
+            const gen = useAsyncAxiosGenerator("/users", {}, { page_size: pageSize });
+
+            await expect(gen.next()).rejects.toThrow(RangeError);
+            expect(calls).toHaveLength(0);
+        }
+    );
+
+    test("the request config is optional", async () => {
+        const { calls, instance } = recordingInstance({ data: { total: 5 } });
+        setAxiosInstance(instance);
+
+        const pages = [];
+        for await (const page of useAsyncAxiosGenerator("/users")) pages.push(page);
+
+        expect(pages).toHaveLength(1);
+        expect(calls[0].url).toBe("/users?page_size=10&page=1");
     });
 });
