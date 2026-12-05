@@ -16,8 +16,9 @@ Breaking changes
 - `cancelToken`, the re-export of axios's `CancelToken`, is removed
 - AxiosPlugin is removed. Use `setAxiosInstance()` and the new `getAxiosInstance()`
 - useErrorResponse is replaced by `readErrorResponse(error)`, which returns `{ status, statusText, data }` as plain values instead of a promise of refs. An `unknown` error's `data` is typed `ApiErrorResponseValue` by default
-- useAsyncAxiosGenerator: the `page_size` option is renamed `pageSize` (the query param sent is still `page_size`), and `AsyncAxiosGeneratorOptions` is renamed `UseAsyncAxiosGeneratorOptions`
-- useAxios: a request still pending when the component (or effect scope) that called `useAxios` unmounts is aborted, so it no longer runs on and writes into refs nobody reads. Pass `{ abortOnUnmount: false }` as the third argument to keep the old behaviour
+- useAxios: takes two arguments, `useAxios(url, options)`. The options `immediate` and `abortOnUnmount` move from the third argument into the request config, next to `method` and `data`, and are not sent to axios
+- useAsyncAxiosGenerator: takes two arguments, `useAsyncAxiosGenerator(url, options)`, with the paging options in the request config. `queryParams` is renamed `params` (still encoded into the URL like `objectToQueryString`, and not passed to axios), `page_size` is renamed `pageSize` (the query param sent is still `page_size`), and `AsyncAxiosGeneratorOptions` is renamed `UseAsyncAxiosGeneratorOptions`
+- useAxios: a request still pending when the component (or effect scope) that called `useAxios` unmounts is aborted, so it no longer runs on and writes into refs nobody reads. Pass `abortOnUnmount: false` to keep the old behaviour
 - useAxios: the error body type `E` defaults to `ApiErrorResponseValue` instead of `any`, so `errorResponse` is typed. Code that read fields the type doesn't list gets `unknown` for them; pass your own type, as in `useAxios<User, MyError>()`
 
 Bugs
@@ -32,7 +33,8 @@ Bugs
 Features
 
 - response: re-export `isApiErrorResponse` from `@qnx/client`, plus `getField()` on `ApiResponse` / `ApiSuccessResponse` and `ApiErrorCode` listing the built-in codes
-- useAxios: `execute(config?)` sends the request again (a newer call cancels one still in flight, whose late result is ignored), and `{ immediate: false }` holds the first request until `execute()` is called
+- useAxios: `execute(config?)` sends the request again (a newer call cancels one still in flight, whose late result is ignored) and resolves with the response body, or `undefined` if it failed. `immediate: false` holds the first request until `execute()` is called
+- axios: `setAxiosInstance({ baseURL })` accepts an axios config and creates the instance, and returns the instance in use, for adding interceptors
 - useAsyncAxiosGenerator: stops after a page with no records (`data` or `data.data` is an empty array), so a list without a total no longer pages forever
 - useAsyncAxiosGenerator: `pageSize` defaults to 10 when not given
 - axios: `getAxiosInstance()` returns the instance the composables use, next to `setAxiosInstance()`

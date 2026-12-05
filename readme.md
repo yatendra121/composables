@@ -30,7 +30,7 @@
 | Feature                    | Description                                                    |
 | -------------------------- | -------------------------------------------------------------- |
 | 📦 Form Utilities          | Convert objects to `FormData` or query strings with ease       |
-| ⚡ Reactive Requests       | `useAxios` returns reactive refs for response, loading, abort  |
+| ⚡ Reactive Requests       | `useAxios` returns reactive refs for response, loading, errors |
 | 🔄 Async Support           | `useAsyncAxios` for promise-based request handling             |
 | 📄 Paginated Generator     | `useAsyncAxiosGenerator` for cursor/page-based data fetching   |
 | 🚫 Built-in Error Handling | Reads `@qnx/response` error bodies and handles 401 for you     |
@@ -110,23 +110,42 @@ Import from the `@qnx/composables/axios` sub-path:
 
 #### setAxiosInstance
 
-Every composable sends its requests through one axios instance. Set yours once, at startup, to add a `baseURL` or interceptors:
+Every composable sends its requests through one axios instance. Set it once, at startup:
 
 ```ts
-import axios from 'axios'
 import { setAxiosInstance } from '@qnx/composables/axios'
 
-setAxiosInstance(axios.create({ baseURL: '/api' }))
+const api = setAxiosInstance({ baseURL: '/api' })
+
+// It returns the instance, for interceptors:
+api.interceptors.request.use((config) => {
+  config.headers.Authorization = `Bearer ${token}`
+  return config
+})
 ```
+
+You can also pass an instance you created yourself: `setAxiosInstance(axios.create({ ... }))`.
 
 #### useAxios
 
-Returns reactive refs for the response, its loading state and errors, plus `abort()` and `execute()`. The request is sent right away.
+Returns reactive refs for the response body, its loading state and errors. The request is sent right away:
 
 ```ts
 import { useAxios } from '@qnx/composables/axios'
 
-const { response, isLoading, abort } = useAxios<User[]>('/users', { method: 'GET' })
+const { response, isLoading, errorResponse } = useAxios<User[]>('/users')
+```
+
+For a request that a user action sends, such as a form submit, pass `immediate: false` and call `execute()`. It resolves with the response body, or `undefined` if the request failed:
+
+```ts
+const { execute, isLoading, errorResponse } = useAxios<User>('/users', { method: 'POST', immediate: false })
+
+const onSubmit = async () => {
+  const user = await execute({ data: form })
+  if (user) router.push(`/users/${user.id}`)
+  // otherwise errorResponse.value?.errors has the field errors
+}
 ```
 
 #### useAsyncAxios
@@ -136,7 +155,7 @@ Promise-based request — awaits the response and returns the data directly.
 ```ts
 import { useAsyncAxios } from '@qnx/composables/axios'
 
-const users = await useAsyncAxios<User[]>('/users', { method: 'GET' })
+const users = await useAsyncAxios<User[]>('/users')
 ```
 
 #### useAsyncAxiosGenerator
@@ -146,12 +165,9 @@ An async generator for paginated data fetching. Yields one page at a time and ad
 ```ts
 import { useAsyncAxiosGenerator } from '@qnx/composables/axios'
 
-const generator = useAsyncAxiosGenerator('/users', { method: 'GET' }, {
-  queryParams: { search: 'jo' },
-  pageSize: 10
-})
-
-const { value } = await generator.next()
+for await (const page of useAsyncAxiosGenerator<UserPage>('/users', { params: { search: 'jo' } })) {
+  users.push(...page.data)
+}
 ```
 
 #### readErrorResponse
@@ -199,30 +215,26 @@ Imported from `@qnx/composables/axios`.
 #### useAxios
 
 ```ts
-useAxios<T, E>(url: string, config?: RawAxiosRequestConfig, options?: { abortOnUnmount?: boolean; immediate?: boolean }): UseAxiosReturn<T, E>
+useAxios<T, E>(url: string, options?: UseAxiosOptions): UseAxiosReturn<T, E>
 ```
 
-The request is sent right away. Pass `{ immediate: false }` to send it only when you call `execute()`, which also refetches:
+`options` is the axios request config (`method`, `data`, `params`, `headers`, `signal`, …) plus two options of its own:
 
-```ts
-const { response, execute } = useAxios<User>('/users/7', { method: 'GET' }, { immediate: false })
-
-await execute() // sends the request
-await execute({ params: { fresh: 1 } }) // again, with extra config
-```
-
-A request still pending when its component unmounts is aborted. Pass `{ abortOnUnmount: false }` to let it finish, for example a save that should complete after the user navigates away. Called outside a component, such as in an event handler, `useAxios` is never aborted for you.
+| Option           | Default | Description |
+| ---------------- | ------- | ----------- |
+| `immediate`      | `true`  | Send the request right away. With `false`, nothing is sent until `execute()` |
+| `abortOnUnmount` | `true`  | Abort a request still pending when its component unmounts. Set `false` for a save that should complete after the user navigates away. Outside a component there is nothing to unmount |
 
 | Returned Ref / Method | Type              | Description                           |
 | --------------------- | ----------------- | ------------------------------------- |
-| `response`            | `Ref<T>`          | Reactive response data                |
+| `response`            | `Ref<T>`          | Response body of the latest successful request |
 | `errorResponse`       | `Ref<E>`          | Error body: a `@qnx/response` error of any status, or any 400/422 body. `E` defaults to `ApiErrorResponseValue` |
 | `error`               | `Ref<Error>`      | Any other failure (no response, or a 5xx/403/404 body that isn't an API error), with the axios error as `cause` |
 | `isLoading`           | `Ref<boolean>`    | `true` while the request is in flight |
 | `isFinished`          | `Ref<boolean>`    | `true` once the request completes or is aborted |
 | `isAborted`           | `Ref<boolean>`    | `true` if the request was aborted     |
 | `abort(message?)`     | `Function`        | Aborts the in-flight request through its `AbortSignal` |
-| `execute(config?)`    | `Function`        | Sends the request (again), cancelling one in flight. `config` is shallow-merged over the original. `response` keeps its value until the new one arrives. Resolves when it settles and never rejects |
+| `execute(config?)`    | `Function`        | Sends the request (again), cancelling one in flight, and resolves with the response body, or `undefined` if it failed or was aborted. `config` is shallow-merged over the original. `response` keeps its value until the new one arrives. Never rejects |
 
 #### useAsyncAxios
 
@@ -235,10 +247,18 @@ Resolves with the response body and rejects with axios's error. `config` reaches
 #### useAsyncAxiosGenerator
 
 ```ts
-useAsyncAxiosGenerator<T>(url, config?, { queryParams?, pageSize?, page?, delay?, getTotalCount? }): AsyncGenerator<T>
+useAsyncAxiosGenerator<T>(url: string, options?: UseAsyncAxiosGeneratorOptions<T>): AsyncGenerator<T>
 ```
 
-`pageSize` defaults to 10 and is sent as the `page_size` query param. It must be a positive number; anything else rejects with a `RangeError` on the first `.next()`.
+`options` is the axios request config plus:
+
+| Option          | Default | Description |
+| --------------- | ------- | ----------- |
+| `params`        |         | Query params sent with every page, next to `page` and `page_size`, encoded like `objectToQueryString` |
+| `pageSize`      | `10`    | Records per page, sent as `page_size`. Must be a positive number, or the first `.next()` rejects with a `RangeError` |
+| `page`          | `1`     | The page to start from. `.next(n)` jumps to page `n` |
+| `delay`         | `0`     | Milliseconds to wait between pages |
+| `getTotalCount` |         | Reads the total record count from a page |
 
 It stops after the page that reaches the total (`getTotalCount` reads `response.total`, then `response.data.total`, by default), or after a page with no records (`response.data` or `response.data.data` is an empty array). For any other response shape without a total it doesn't stop on its own, so stop iterating yourself.
 
@@ -266,11 +286,11 @@ setHandleUnauthenticated(fn: () => void | Promise<void>): void
 #### setAxiosInstance / getAxiosInstance
 
 ```ts
-setAxiosInstance(instance: AxiosInstance): void
+setAxiosInstance(instanceOrConfig: AxiosInstance | CreateAxiosDefaults): AxiosInstance
 getAxiosInstance(): AxiosInstance
 ```
 
-Sets and returns the instance the composables use; it starts as `axios.create()`.
+Sets and returns the instance the composables use; it starts as `axios.create()`. Given a config, `setAxiosInstance` creates the instance with `axios.create(config)`.
 
 ## ⬆️ Upgrading from 0.8
 
@@ -280,12 +300,13 @@ Sets and returns the instance the composables use; it starts as `axios.create()`
 | `useAxios`: `loading`, `finished` | `isLoading`, `isFinished` |
 | `useAxios`: `aborted`, `canceled` | `isAborted` |
 | `useAxios`: `cancel()` | `abort()` |
+| `useAxios(url, config, { immediate, abortOnUnmount })` | `useAxios(url, { ...config, immediate, abortOnUnmount })` |
 | `useAxios`: `errorResponse` typed `any` | `ApiErrorResponseValue`; pass your own as `useAxios<T, MyError>()` |
 | `useAxios` / `useAsyncAxios` cancel through a `CancelToken` | Through an `AbortSignal`. A mock adapter must listen to `config.signal` |
 | `useAsyncAxios(url, config, { cancelToken })` | `useAsyncAxios(url, { ...config, signal })` |
 | `cancelToken` export | `axios.CancelToken`, or better an `AbortController` |
 | `const { eResponse } = await useErrorResponse().getErrorResponse(e)` | `const { data } = readErrorResponse(e)`; `status` and `statusText` are plain values |
-| `useAsyncAxiosGenerator(url, config, { page_size })` | `{ pageSize }` |
+| `useAsyncAxiosGenerator(url, config, { page_size, queryParams, ... })` | `useAsyncAxiosGenerator(url, { ...config, pageSize, params, ... })` |
 | `AsyncAxiosGeneratorOptions` type | `UseAsyncAxiosGeneratorOptions` |
 | Error bodies only for 400 and 422 | Also for any status whose body is a `@qnx/response` error, such as 404 or 409 |
 
