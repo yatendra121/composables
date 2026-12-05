@@ -1,6 +1,6 @@
 import { getCurrentScope, onScopeDispose, ref, shallowRef } from "vue";
 import axios from "axios";
-import { getAxiosInstance } from "./plugin";
+import { getAxiosInstance } from "./instance";
 import { readErrorResponse } from "./useErrorResponse";
 
 import type { Ref } from "vue";

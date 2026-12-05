@@ -11,9 +11,3 @@ export const getAxiosInstance = (): AxiosInstance => instance;
 export const setAxiosInstance = (value: AxiosInstance): void => {
     instance = value;
 };
-
-/** `getAxiosInstance` and `setAxiosInstance` as one object, as earlier versions had it. */
-export const AxiosPlugin = {
-    getInstance: getAxiosInstance,
-    setInstance: setAxiosInstance
-};

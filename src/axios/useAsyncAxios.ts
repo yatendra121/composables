@@ -1,4 +1,4 @@
-import { getAxiosInstance } from "./plugin";
+import { getAxiosInstance } from "./instance";
 
 import type { RawAxiosRequestConfig } from "axios";
 
