@@ -29,8 +29,21 @@ jobs:
                   registry-url: https://registry.npmjs.org/
                   cache: pnpm
 
+            # Stops a tag such as v1.0.0-beta.1 from publishing whatever version
+            # package.json happens to hold.
+            - name: Check the tag matches package.json
+              run: |
+                  EXPECTED="v$(node -p "require('./package.json').version")"
+                  if [ "$GITHUB_REF_NAME" != "$EXPECTED" ]; then
+                      echo "::error::Tag $GITHUB_REF_NAME does not match package.json version ($EXPECTED)"
+                      exit 1
+                  fi
+
             - name: Install
               run: pnpm install --frozen-lockfile
+
+            - name: Type check
+              run: pnpm type-check
 
             - name: Test
               run: pnpm test:unit
