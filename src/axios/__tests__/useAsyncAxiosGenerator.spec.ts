@@ -1,0 +1,316 @@
+import { describe, test, expect, vi, beforeEach } from "vitest";
+import type { AxiosInstance } from "axios";
+import { setAxiosInstance, setHandleUnauthenticated, useAsyncAxiosGenerator } from "../";
+import { quietConsole, recordingInstance, rejectingInstance } from "./helpers";
+
+quietConsole();
+
+describe("useAsyncAxiosGenerator", () => {
+    // total = 25 records, page_size 10 => exactly 3 pages (10 + 10 + 5).
+    beforeEach(() => {
+        const { instance } = recordingInstance({ data: { total: 25 } });
+        setAxiosInstance(instance);
+        // Make sure 401s never escape via the shared handler.
+        setHandleUnauthenticated(() => {});
+    });
+
+    test("stops once the cumulative count reaches the total (no off-by-one)", async () => {
+        const gen = useAsyncAxiosGenerator<{ data: { total: number } }>(
+            "/users",
+            { method: "GET" },
+            { page_size: 10, queryParams: {} }
+        );
+
+        let pages = 0;
+        for await (const _page of gen) pages++;
+
+        expect(pages).toBe(3);
+    });
+
+    test("requests sequential pages and embeds the page in the query string", async () => {
+        const { instance, calls } = recordingInstance({ data: { total: 25 } });
+        setAxiosInstance(instance);
+
+        const gen = useAsyncAxiosGenerator(
+            "/users",
+            { method: "GET" },
+            { page_size: 10, queryParams: { search: "abc" } }
+        );
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        for await (const _page of gen) {
+            /* drain */
+        }
+
+        expect(calls.map((c) => c.url)).toEqual([
+            "/users?page_size=10&search=abc&page=1",
+            "/users?page_size=10&search=abc&page=2",
+            "/users?page_size=10&search=abc&page=3"
+        ]);
+    });
+
+    test("lets queryParams override the page_size it sends", async () => {
+        const { instance, calls } = recordingInstance({ data: { total: 1 } });
+        setAxiosInstance(instance);
+
+        const gen = useAsyncAxiosGenerator(
+            "/users",
+            { method: "GET" },
+            { page_size: 10, queryParams: { page_size: 50 } }
+        );
+        await gen.next();
+
+        expect(calls[0].url).toBe("/users?page_size=50&page=1");
+    });
+
+    test("appends to a url that already has a query string", async () => {
+        const { instance, calls } = recordingInstance({ data: { total: 1 } });
+        setAxiosInstance(instance);
+
+        const gen = useAsyncAxiosGenerator(
+            "/users?active=1",
+            { method: "GET" },
+            { page_size: 10 }
+        );
+        await gen.next();
+
+        expect(calls[0].url).toBe("/users?active=1&page_size=10&page=1");
+    });
+
+    test("does not wait out the delay after the last page", async () => {
+        const gen = useAsyncAxiosGenerator(
+            "/users",
+            { method: "GET" },
+            { page_size: 100, delay: 60_000 }
+        );
+        await gen.next();
+
+        await expect(gen.next()).resolves.toEqual({ value: undefined, done: true });
+    });
+
+    test("does not mutate the caller's queryParams object", async () => {
+        const queryParams = { search: "abc" };
+        const gen = useAsyncAxiosGenerator(
+            "/users",
+            { method: "GET" },
+            { page_size: 10, queryParams }
+        );
+
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        for await (const _page of gen) {
+            /* drain */
+        }
+
+        expect(queryParams).toEqual({ search: "abc" });
+    });
+
+    test("works without queryParams (no crash)", async () => {
+        const gen = useAsyncAxiosGenerator("/users", { method: "GET" }, { page_size: 10 });
+
+        let pages = 0;
+        for await (const _page of gen) pages++;
+
+        expect(pages).toBe(3);
+    });
+
+    test("honours an explicit starting page", async () => {
+        const { instance, calls } = recordingInstance({ data: { total: 25 } });
+        setAxiosInstance(instance);
+
+        const gen = useAsyncAxiosGenerator(
+            "/users",
+            { method: "GET" },
+            { page_size: 10, page: 3 }
+        );
+        // page 3 already satisfies 10 * 3 >= 25, so a single page is fetched.
+        const first = await gen.next();
+        const second = await gen.next();
+
+        expect(first.done).toBe(false);
+        expect(second.done).toBe(true);
+        expect(calls).toHaveLength(1);
+        expect(calls[0].url).toBe("/users?page_size=10&page=3");
+    });
+
+    test("lets the consumer drive the next page via .next(page)", async () => {
+        const { instance, calls } = recordingInstance({ data: { total: 25 } });
+        setAxiosInstance(instance);
+
+        const gen = useAsyncAxiosGenerator(
+            "/users",
+            { method: "GET" },
+            { page_size: 10, queryParams: {} }
+        );
+
+        await gen.next(); // fetch page 1
+        await gen.next(5); // consumer jumps to page 5
+
+        expect(calls[0].url).toBe("/users?page_size=10&page=1");
+        expect(calls[1].url).toBe("/users?page_size=10&page=5");
+    });
+
+    test("reads a top-level total, as @qnx/response 1.0 sends it", async () => {
+        const { instance, calls } = recordingInstance({ data: [{ id: 1 }], total: 25 });
+        setAxiosInstance(instance);
+
+        let pages = 0;
+        for await (const _page of useAsyncAxiosGenerator("/users", {}, { page_size: 10 })) pages++;
+
+        expect(pages).toBe(3);
+        expect(calls).toHaveLength(3);
+    });
+
+    /** Answers page N with `pages[N - 1]`, and an empty list after the last one. */
+    function pagedInstance(pages: unknown[]) {
+        const calls: string[] = [];
+        const fn = vi.fn((url: string) => {
+            calls.push(url);
+            const page = Number(new URL(url, "http://x").searchParams.get("page"));
+            return Promise.resolve({ data: pages[page - 1] ?? { data: [] } });
+        });
+        setAxiosInstance(fn as unknown as AxiosInstance);
+        return calls;
+    }
+
+    test.each([
+        ["data", (items: number[]) => ({ data: items })],
+        ["data.data", (items: number[]) => ({ data: { data: items } })]
+    ])("without a total, stops after the first empty page (%s)", async (_shape, page) => {
+        const calls = pagedInstance([page([1, 2]), page([3]), page([])]);
+
+        const yielded: unknown[] = [];
+        for await (const body of useAsyncAxiosGenerator("/users", {}, { pageSize: 2 })) {
+            yielded.push(body);
+        }
+
+        expect(calls).toHaveLength(3);
+        expect(yielded.at(-1)).toEqual(page([]));
+    });
+
+    test("an empty first page is yielded, then it stops", async () => {
+        const calls = pagedInstance([{ data: [], total: 0 }]);
+
+        const pages: unknown[] = [];
+        for await (const body of useAsyncAxiosGenerator("/users")) pages.push(body);
+
+        expect(pages).toEqual([{ data: [], total: 0 }]);
+        expect(calls).toHaveLength(1);
+    });
+
+    test("a response shape it doesn't know never counts as empty", async () => {
+        let n = 0;
+        setAxiosInstance(vi.fn(() => Promise.resolve({ data: { items: [] } })) as unknown as AxiosInstance);
+
+        for await (const _body of useAsyncAxiosGenerator("/users")) if (++n === 3) break;
+
+        expect(n).toBe(3);
+    });
+
+    test("pageSize sets the page size it sends", async () => {
+        const calls = pagedInstance([{ data: [1] }]);
+
+        await useAsyncAxiosGenerator("/users", {}, { pageSize: 25 }).next();
+
+        expect(calls[0]).toBe("/users?page_size=25&page=1");
+    });
+
+    test("pageSize wins over page_size", async () => {
+        const calls = pagedInstance([{ data: [1] }]);
+
+        await useAsyncAxiosGenerator("/users", {}, { pageSize: 25, page_size: 5 }).next();
+
+        expect(calls[0]).toBe("/users?page_size=25&page=1");
+    });
+
+    test("the page size defaults to 10, with or without options", async () => {
+        const calls = pagedInstance([{ data: [1] }]);
+
+        await useAsyncAxiosGenerator("/users").next();
+        await useAsyncAxiosGenerator("/users", {}, { queryParams: { q: "a" } }).next();
+
+        expect(calls).toEqual(["/users?page_size=10&page=1", "/users?page_size=10&q=a&page=1"]);
+    });
+
+    test.each([0, -1, NaN])("rejects pageSize %s with a RangeError", async (size) => {
+        await expect(useAsyncAxiosGenerator("/users", {}, { pageSize: size }).next()).rejects.toThrow(
+            RangeError
+        );
+    });
+
+    test("supports a custom getTotalCount extractor", async () => {
+        const { instance } = recordingInstance({ count: 30, items: [] });
+        setAxiosInstance(instance);
+
+        const gen = useAsyncAxiosGenerator<{ count: number }>(
+            "/users",
+            { method: "GET" },
+            { page_size: 10, queryParams: {}, getTotalCount: (res) => res.count }
+        );
+
+        let pages = 0;
+        for await (const _page of gen) pages++;
+
+        expect(pages).toBe(3);
+    });
+
+    test("still completes when a delay between pages is configured", async () => {
+        const gen = useAsyncAxiosGenerator(
+            "/users",
+            { method: "GET" },
+            { page_size: 10, queryParams: {}, delay: 1 }
+        );
+
+        let pages = 0;
+        for await (const _page of gen) pages++;
+
+        expect(pages).toBe(3);
+    });
+
+    test("rethrows an Error from a failing request unchanged", async () => {
+        setAxiosInstance(rejectingInstance(new Error("boom")));
+
+        const gen = useAsyncAxiosGenerator("/users", { method: "GET" }, { page_size: 10 });
+
+        await expect(gen.next()).rejects.toThrow("boom");
+    });
+
+    test("wraps a non-Error rejection in an Error", async () => {
+        setAxiosInstance(rejectingInstance({ code: "ECONN" }));
+
+        const gen = useAsyncAxiosGenerator("/users", { method: "GET" }, { page_size: 10 });
+
+        await expect(gen.next()).rejects.toThrow("[object Object]");
+    });
+
+    test("keeps a non-Error rejection as the cause of the wrapping Error", async () => {
+        const failure = { code: "ECONN" };
+        setAxiosInstance(rejectingInstance(failure));
+
+        const gen = useAsyncAxiosGenerator("/users", { method: "GET" }, { page_size: 10 });
+
+        await expect(gen.next()).rejects.toMatchObject({ cause: failure });
+    });
+
+    test.each([0, -5, Number.NaN, Number.POSITIVE_INFINITY])(
+        "rejects page_size %s instead of requesting pages forever",
+        async (pageSize) => {
+            const { instance, calls } = recordingInstance({ data: { total: 25 } });
+            setAxiosInstance(instance);
+
+            const gen = useAsyncAxiosGenerator("/users", {}, { page_size: pageSize });
+
+            await expect(gen.next()).rejects.toThrow(RangeError);
+            expect(calls).toHaveLength(0);
+        }
+    );
+
+    test("the request config is optional", async () => {
+        const { calls, instance } = recordingInstance({ data: { total: 5 } });
+        setAxiosInstance(instance);
+
+        const pages = [];
+        for await (const page of useAsyncAxiosGenerator("/users")) pages.push(page);
+
+        expect(pages).toHaveLength(1);
+        expect(calls[0].url).toBe("/users?page_size=10&page=1");
+    });
+});
