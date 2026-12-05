@@ -1,18 +1,45 @@
+import { getCurrentScope, onScopeDispose } from "vue";
 import { isApiErrorResponse } from "@qnx/client";
 import type { ApiErrorResponseValue } from "@qnx/client";
 import type { AxiosError } from "axios";
 
 type Handler = () => void | Promise<void>;
 
-let unauthenticatedHandler: Handler = () =>
+const defaultHandler: Handler = () =>
     console.warn("[@qnx/composables] 401 received; register a handler with onUnauthenticated()");
 
+// The app-wide handler: one slot, so calling onUnauthenticated() again replaces it.
+let appHandler: Handler | undefined;
+// Handlers set in components or effect scopes, latest last, each removed when its scope ends.
+const scopedHandlers: Handler[] = [];
+
 /**
- * Sets what runs when a request gets a 401, such as a redirect to the login page. There is
- * one handler for the whole app: a later call replaces the earlier one.
+ * Sets what runs when a request gets a 401, such as a redirect to the login page. Returns
+ * a function that removes it.
+ * - Outside a component (such as in `main.ts`) it sets the app-wide handler; a later call
+ *   replaces it.
+ * - In a component (or effect scope) it applies while that is mounted, over the app-wide
+ *   one, and is removed when it unmounts, so it never outlives the router or store it
+ *   uses. With several, the latest still mounted runs.
  */
-export const onUnauthenticated = (handler: () => void | Promise<void>): void => {
-    unauthenticatedHandler = handler;
+export const onUnauthenticated = (handler: () => void | Promise<void>): (() => void) => {
+    // A wrapper, so the same function registered twice is two entries, each removed once.
+    const entry: Handler = () => handler();
+
+    if (!getCurrentScope()) {
+        appHandler = entry;
+        return () => {
+            if (appHandler === entry) appHandler = undefined;
+        };
+    }
+
+    scopedHandlers.push(entry);
+    const remove = () => {
+        const index = scopedHandlers.indexOf(entry);
+        if (index !== -1) scopedHandlers.splice(index, 1);
+    };
+    onScopeDispose(remove);
+    return remove;
 };
 
 // A failing handler must not replace the request's own outcome, or reject unobserved.
@@ -57,7 +84,7 @@ export function readErrorResponse<T>(e: unknown): ErrorResponse<T> {
 
     let data: T | undefined;
     if (response.status === 401) {
-        runHandler(unauthenticatedHandler);
+        runHandler(scopedHandlers.at(-1) ?? appHandler ?? defaultHandler);
     } else if ([400, 422].includes(response.status) || isApiErrorResponse(response.data)) {
         data = response.data;
     } else {

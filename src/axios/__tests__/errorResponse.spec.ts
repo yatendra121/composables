@@ -1,4 +1,5 @@
 import { describe, test, expect, expectTypeOf, vi, beforeEach, afterEach } from "vitest";
+import { effectScope } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
 import type { AxiosError } from "axios";
 import { readErrorResponse, onUnauthenticated } from "../errorResponse";
@@ -203,5 +204,66 @@ describe("readErrorResponse", () => {
 
         expect(() => readErrorResponse(networkError("offline"))).toThrow("offline");
         expect(errorSpy).toHaveBeenCalled();
+    });
+
+    describe("onUnauthenticated lifecycle", () => {
+        const fire = () => readErrorResponse(responseError(401, {}));
+
+        test("returns a function that removes the handler", () => {
+            const handler = vi.fn();
+            const remove = onUnauthenticated(handler);
+            remove();
+            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+            fire();
+
+            expect(handler).not.toHaveBeenCalled();
+            expect(warn).toHaveBeenCalledTimes(1);
+        });
+
+        test("a handler set in a scope applies while it lives, then the app-wide one is back", () => {
+            const app = vi.fn();
+            const page = vi.fn();
+            onUnauthenticated(app);
+            const scope = effectScope();
+            scope.run(() => onUnauthenticated(page));
+
+            fire();
+            scope.stop();
+            fire();
+
+            expect(page).toHaveBeenCalledTimes(1);
+            expect(app).toHaveBeenCalledTimes(1);
+        });
+
+        test("scopes unmounted out of order leave the latest live handler", () => {
+            const a = vi.fn();
+            const b = vi.fn();
+            onUnauthenticated(vi.fn());
+            const scopeA = effectScope();
+            const scopeB = effectScope();
+            scopeA.run(() => onUnauthenticated(a));
+            scopeB.run(() => onUnauthenticated(b));
+
+            scopeB.stop();
+            fire();
+            scopeA.stop();
+            fire();
+
+            expect(b).not.toHaveBeenCalled();
+            expect(a).toHaveBeenCalledTimes(1);
+        });
+
+        test("an old remover doesn't remove the handler that replaced it", () => {
+            const first = vi.fn();
+            const second = vi.fn();
+            const removeFirst = onUnauthenticated(first);
+            onUnauthenticated(second);
+            removeFirst();
+
+            fire();
+
+            expect(second).toHaveBeenCalledTimes(1);
+        });
     });
 });
