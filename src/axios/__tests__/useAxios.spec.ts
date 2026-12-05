@@ -116,7 +116,7 @@ describe("useAxios", () => {
         expect(isFinished.value).toBe(true);
     });
 
-    test("exposes the parsed error body via the `errorResponse` ref", async () => {
+    test("exposes the parsed error body via the `errorData` ref", async () => {
         const axiosError = {
             isAxiosError: true,
             message: "Unprocessable",
@@ -124,7 +124,7 @@ describe("useAxios", () => {
         };
         setAxiosInstance(rejectingInstance(axiosError));
 
-        const { data, errorResponse, isFinished } = useAxios<unknown, { error: string }>(
+        const { data, errorData, isFinished } = useAxios<unknown, { error: string }>(
             "/x",
             { method: "GET" }
         );
@@ -132,33 +132,33 @@ describe("useAxios", () => {
         await flush();
         await flush();
 
-        expect(errorResponse.value).toEqual({ error: "bad" });
+        expect(errorData.value).toEqual({ error: "bad" });
         expect(data.value).toBeUndefined();
         expect(isFinished.value).toBe(true);
     });
 
-    test("exposes a @qnx/response error body of any status via `errorResponse`", async () => {
+    test("exposes a @qnx/response error body of any status via `errorData`", async () => {
         const body = { errorCode: "conflict", error: "Email is taken.", errors: { email: ["Email is taken."] } };
         setAxiosInstance(
             rejectingInstance({ message: "Conflict", response: { status: 409, data: body } })
         );
 
-        const { error, errorResponse } = useAxios("/x");
+        const { error, errorData } = useAxios("/x");
         await flush();
         await flush();
 
-        expect(errorResponse.value).toEqual(body);
+        expect(errorData.value).toEqual(body);
         expect(error.value).toBeUndefined();
     });
 
-    test("types errorResponse as a @qnx/response error body by default", () => {
+    test("types errorData as a @qnx/response error body by default", () => {
         setAxiosInstance(rejectingInstance({ message: "x" }));
 
-        const { errorResponse } = useAxios("/x");
+        const { errorData } = useAxios("/x");
         const custom = useAxios<unknown, { detail: string }>("/x");
 
-        expectTypeOf(errorResponse.value).toEqualTypeOf<ApiErrorResponseValue | undefined>();
-        expectTypeOf(custom.errorResponse.value).toEqualTypeOf<{ detail: string } | undefined>();
+        expectTypeOf(errorData.value).toEqualTypeOf<ApiErrorResponseValue | undefined>();
+        expectTypeOf(custom.errorData.value).toEqualTypeOf<{ detail: string } | undefined>();
     });
 
     test.each([
@@ -170,7 +170,7 @@ describe("useAxios", () => {
         process.on("unhandledRejection", unhandled);
         setAxiosInstance(vi.fn(() => Promise.reject(failure)) as unknown as AxiosInstance);
 
-        const { error, errorResponse, isFinished } = useAxios("/users", { method: "GET" });
+        const { error, errorData, isFinished } = useAxios("/users", { method: "GET" });
         await flush();
         await flush();
         process.off("unhandledRejection", unhandled);
@@ -178,7 +178,7 @@ describe("useAxios", () => {
         expect(unhandled).not.toHaveBeenCalled();
         expect(error.value?.message).toBe("boom");
         expect(error.value?.cause).toBe(failure);
-        expect(errorResponse.value).toBeUndefined();
+        expect(errorData.value).toBeUndefined();
         expect(isFinished.value).toBe(true);
     });
 
@@ -198,20 +198,20 @@ describe("useAxios", () => {
         expect(data.value).toBeUndefined();
     });
 
-    test("a failure that settles after abort() leaves error and errorResponse empty", async () => {
+    test("a failure that settles after abort() leaves error and errorData empty", async () => {
         let fail!: (reason: unknown) => void;
         setAxiosInstance(
             vi.fn(() => new Promise((_resolve, reject) => (fail = reject))) as unknown as AxiosInstance
         );
 
-        const { error, errorResponse, abort } = useAxios("/x", { method: "GET" });
+        const { error, errorData, abort } = useAxios("/x", { method: "GET" });
         fail({ message: "boom", response: { status: 500 } });
         abort();
         await flush();
         await flush();
 
         expect(error.value).toBeUndefined();
-        expect(errorResponse.value).toBeUndefined();
+        expect(errorData.value).toBeUndefined();
     });
 
     test("captures a non-AxiosError rejection in `error`", async () => {
@@ -237,15 +237,15 @@ describe("useAxios", () => {
         expect(calls[0].config.signal).toBeInstanceOf(AbortSignal);
     });
 
-    test("ignores cancellation errors (leaves errorResponse empty)", async () => {
+    test("ignores cancellation errors (leaves errorData empty)", async () => {
         // axios.isCancel() keys off __CANCEL__.
         setAxiosInstance(rejectingInstance({ __CANCEL__: true, message: "canceled" }));
 
-        const { errorResponse, isFinished } = useAxios("/x", { method: "GET" });
+        const { errorData, isFinished } = useAxios("/x", { method: "GET" });
 
         await flush();
 
-        expect(errorResponse.value).toBeUndefined();
+        expect(errorData.value).toBeUndefined();
         expect(isFinished.value).toBe(true);
     });
 
@@ -322,12 +322,12 @@ describe("useAxios", () => {
             ) as unknown as AxiosInstance
         );
 
-        const { abort, error, errorResponse, isFinished } = useAxios("/x");
+        const { abort, error, errorData, isFinished } = useAxios("/x");
         abort();
         await flush();
 
         expect(error.value).toBeUndefined();
-        expect(errorResponse.value).toBeUndefined();
+        expect(errorData.value).toBeUndefined();
         expect(isFinished.value).toBe(true);
     });
 
@@ -336,7 +336,7 @@ describe("useAxios", () => {
         setAxiosInstance(instance);
 
         expect(Object.keys(useAxios("/x")).sort()).toEqual(
-            ["abort", "data", "error", "errorResponse", "execute", "isAborted", "isFinished", "isLoading"]
+            ["abort", "data", "error", "errorData", "execute", "isAborted", "isFinished", "isLoading"]
         );
     });
 });
@@ -506,7 +506,7 @@ describe("useAxios immediate and execute()", () => {
 
     test("a replaced request's failure doesn't set error", async () => {
         const requests = deferredInstance();
-        const { execute, error, errorResponse } = useAxios("/x");
+        const { execute, error, errorData } = useAxios("/x");
         void execute();
 
         requests[0].reject({ message: "boom", response: { status: 500 } });
@@ -514,10 +514,10 @@ describe("useAxios immediate and execute()", () => {
         await flush();
 
         expect(error.value).toBeUndefined();
-        expect(errorResponse.value).toBeUndefined();
+        expect(errorData.value).toBeUndefined();
     });
 
-    test("execute() clears error and errorResponse from the last request", async () => {
+    test("execute() clears error and errorData from the last request", async () => {
         const requests = deferredInstance();
         const { execute, error } = useAxios("/x");
         requests[0].reject({ message: "boom" });

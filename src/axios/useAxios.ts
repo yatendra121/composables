@@ -29,8 +29,8 @@ export interface UseAxiosReturn<T, E> {
     /** The response body of the latest successful request. */
     data: Ref<T | undefined>;
     /** The error body of a failed request; see `readErrorResponse` for which failures land here. */
-    errorResponse: Ref<E | undefined>;
-    /** Set when the request failed in a way `errorResponse` can't carry: no response, or a non-API body. */
+    errorData: Ref<E | undefined>;
+    /** Set when the request failed in a way `errorData` can't carry: no response, or a non-API body. */
     error: Ref<Error | undefined>;
     /** True while a request is in flight. */
     isLoading: Ref<boolean>;
@@ -43,9 +43,9 @@ export interface UseAxiosReturn<T, E> {
     /**
      * Sends the request (again) and resolves with the response body, or `undefined` if it
      * failed or was aborted. `config` is shallow-merged over the config `useAxios` got. A
-     * request still in flight is cancelled first, `error` and `errorResponse` are cleared,
+     * request still in flight is cancelled first, `error` and `errorData` are cleared,
      * and `data` keeps its value until the new one arrives. Never rejects: failures land
-     * in `error` / `errorResponse`.
+     * in `error` / `errorData`.
      */
     execute: (config?: RawAxiosRequestConfig) => Promise<T | undefined>;
 }
@@ -67,10 +67,10 @@ export interface UseAxiosOptions extends RawAxiosRequestConfig {
 
 /**
  * @typeParam T - The response body.
- * @typeParam E - The error body in `errorResponse`. Defaults to the `@qnx/response` error
+ * @typeParam E - The error body in `errorData`. Defaults to the `@qnx/response` error
  * body; pass your own for an API that sends something else.
  */
-export function useAxios<T = any, E = ApiErrorResponseValue>(
+export function useAxios<T = unknown, E = ApiErrorResponseValue>(
     url: string,
     options: UseAxiosOptions = {}
 ): UseAxiosReturn<T, E> {
@@ -81,7 +81,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
     const isFinished = ref(false);
     const isLoading = ref(false);
     const isAborted = ref(false);
-    const errorResponse = shallowRef<E>();
+    const errorData = shallowRef<E>();
     const error = shallowRef<Error>();
 
     // The controller of the latest request. `abort()` goes through its signal. A `signal`
@@ -110,7 +110,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
         isAborted.value = false;
         isLoading.value = true;
         isFinished.value = false;
-        errorResponse.value = undefined;
+        errorData.value = undefined;
         error.value = undefined;
 
         // Only the latest request, while not aborted, may write state: one that settles
@@ -127,7 +127,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
             .catch((e: unknown) => {
                 if (!isCurrent() || axios.isCancel(e)) return undefined;
                 try {
-                    errorResponse.value = readErrorResponse<E>(e).data;
+                    errorData.value = readErrorResponse<E>(e).data;
                 } catch (unhandled: unknown) {
                     // Thrown when there is no response or no error body to keep. Nothing awaits
                     // this chain, so rethrowing would be an unhandled rejection.
@@ -153,7 +153,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
 
     return {
         data,
-        errorResponse,
+        errorData,
         error,
         isLoading,
         isFinished,
