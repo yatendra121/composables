@@ -1,6 +1,6 @@
 import { describe, test, expect, afterEach } from "vitest";
 import axios from "axios";
-import { AxiosPlugin, cancelToken, getAxiosInstance, setAxiosInstance } from "../plugin";
+import { AxiosPlugin, getAxiosInstance, setAxiosInstance } from "../plugin";
 
 describe("AxiosPlugin", () => {
     // The plugin holds a process-wide singleton; restore it after each test so
@@ -52,9 +52,5 @@ describe("AxiosPlugin", () => {
         setInstance(custom);
 
         expect(AxiosPlugin.getInstance()).toBe(custom);
-    });
-
-    test("exposes axios.CancelToken as `cancelToken`", () => {
-        expect(cancelToken).toBe(axios.CancelToken);
     });
 });

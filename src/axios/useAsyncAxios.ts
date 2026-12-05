@@ -1,52 +1,17 @@
-import axios from "axios";
 import { getAxiosInstance } from "./plugin";
 
-import type { Cancel, CancelToken, CancelTokenSource, RawAxiosRequestConfig } from "axios";
+import type { RawAxiosRequestConfig } from "axios";
 
 /**
- * Cancels `target` when `from` is cancelled, so a `cancelToken` the caller passes keeps
- * working next to the library's own. Returns a function that removes the link, so a
- * long-lived caller token doesn't keep a listener for every finished request.
+ * Sends a request and resolves with the response body. Rejects with axios's error. To
+ * cancel it, pass an `AbortController`'s `signal` in the config.
+ *
+ * @typeParam T - The response body.
  */
-const followCancelToken = (target: CancelTokenSource, from?: CancelToken): (() => void) => {
-    if (!from) return () => {};
-    const listener = (reason: Cancel) => target.cancel(reason?.message);
-    from.subscribe(listener);
-    return () => from.unsubscribe(listener);
-};
-
-export interface UseAsyncAxiosOptions {
-    /**
-     * Cancels the request.
-     * @deprecated axios deprecated `CancelToken`. Pass an `AbortController`'s `signal` in
-     * the request config instead: `useAsyncAxios(url, { signal: controller.signal })`.
-     */
-    cancelToken?: CancelTokenSource;
-}
-
 export async function useAsyncAxios<T = unknown>(
     url: string,
-    args: RawAxiosRequestConfig = {},
-    option: UseAsyncAxiosOptions = {}
+    config: RawAxiosRequestConfig = {}
 ): Promise<T> {
-    const instance = getAxiosInstance();
-
-    // The config, `signal` and `cancelToken` included, reaches axios as is. Only when it
-    // has a `cancelToken` and `option.cancelToken` too are the two linked into one.
-    const callerToken = args.cancelToken;
-    const optionToken = option.cancelToken?.token;
-    let cancelToken = optionToken ?? callerToken;
-    let unlink: Array<() => void> = [];
-    if (callerToken && optionToken) {
-        const request = axios.CancelToken.source();
-        unlink = [followCancelToken(request, callerToken), followCancelToken(request, optionToken)];
-        cancelToken = request.token;
-    }
-
-    try {
-        const res = await instance<T>(url, cancelToken ? { ...args, cancelToken } : args);
-        return res.data;
-    } finally {
-        unlink.forEach((remove) => remove());
-    }
+    const res = await getAxiosInstance()<T>(url, config);
+    return res.data;
 }

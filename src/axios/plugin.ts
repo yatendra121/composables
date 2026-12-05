@@ -17,10 +17,3 @@ export const AxiosPlugin = {
     getInstance: getAxiosInstance,
     setInstance: setAxiosInstance
 };
-
-/**
- * axios's `CancelToken`, re-exported.
- * @deprecated axios deprecated `CancelToken`. Use an `AbortController` and pass its
- * `signal` in the request config.
- */
-export const cancelToken = axios.CancelToken;
