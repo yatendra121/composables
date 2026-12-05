@@ -2,7 +2,7 @@ import { getCurrentScope, onScopeDispose, ref, shallowRef } from "vue";
 import axios from "axios";
 import { AxiosPlugin } from "./plugin";
 import useErrorResponse from "./useErrorResponse";
-import { objectToQueryString } from "../../core/form";
+import { objectToQueryString } from "../form";
 
 import type { Ref } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";

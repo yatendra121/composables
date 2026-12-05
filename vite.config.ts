@@ -18,7 +18,7 @@ export default defineConfig({
         lib: {
             entry: {
                 index: resolve(__dirname, "src/index.ts"),
-                axios: resolve(__dirname, "src/axios.ts")
+                axios: resolve(__dirname, "src/axios/index.ts")
             },
             fileName: (format, entryName) =>
                 format === "es" ? `${entryName}.js` : `${entryName}.${format}`,

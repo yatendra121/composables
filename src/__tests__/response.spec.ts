@@ -1,4 +1,4 @@
-import { ApiResponse, ApiSuccessResponse, ApiErrorResponse, isApiErrorResponse } from "../response";
+import { ApiResponse, ApiSuccessResponse, ApiErrorResponse, isApiErrorResponse } from "../index";
 import { describe, expect, it } from "vitest";
 
 describe("ApiResponse", () => {

@@ -42,8 +42,8 @@
             "import": "./src/index.ts"
         },
         "./axios": {
-            "types": "./src/axios.ts",
-            "import": "./src/axios.ts"
+            "types": "./src/axios/index.ts",
+            "import": "./src/axios/index.ts"
         }
     },
     "typesVersions": {
@@ -52,7 +52,7 @@
                 "src/index.ts"
             ],
             "axios": [
-                "src/axios.ts"
+                "src/axios/index.ts"
             ]
         }
     },

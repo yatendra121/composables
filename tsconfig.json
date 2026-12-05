@@ -15,5 +15,5 @@
         "noEmit": true,
         "types": ["vitest/globals"]
     },
-    "include": ["src/index.ts", "src/axios.ts"]
+    "include": ["src/index.ts", "src/axios/index.ts"]
 }
