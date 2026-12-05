@@ -32,6 +32,8 @@ Bugs
 Features
 
 - response: re-export `isApiErrorResponse` from `@qnx/client`, plus `getField()` on `ApiResponse` / `ApiSuccessResponse` and `ApiErrorCode` listing the built-in codes
+- useAsyncAxiosGenerator: stops after a page with no records (`data` or `data.data` is an empty array), so a list without a total no longer pages forever
+- useAsyncAxiosGenerator: accepts `pageSize`, alongside `page_size`, and defaults it to 10 when neither is given
 - useAsyncAxiosGenerator: the default `getTotalCount` reads a top-level `total` (as `@qnx/response` 1.0 sends it with `setAdditional`) before `data.total`; before, such a list was requested forever
 
 Types

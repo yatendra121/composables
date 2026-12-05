@@ -134,8 +134,8 @@ An async generator for paginated data fetching. Yields one page at a time and ad
 import { useAsyncAxiosGenerator } from '@qnx/composables/axios'
 
 const generator = useAsyncAxiosGenerator('/users', { method: 'GET' }, {
-  queryParams: { search: '' },
-  page_size: 10
+  queryParams: { search: 'jo' },
+  pageSize: 10
 })
 
 const { value } = await generator.next()
@@ -217,10 +217,12 @@ Pass an `AbortController`'s `signal` in `config` to cancel the request. A `cance
 #### useAsyncAxiosGenerator
 
 ```ts
-useAsyncAxiosGenerator<T>(url, config?, { queryParams?, page_size, page?, delay?, getTotalCount? }): AsyncGenerator<T>
+useAsyncAxiosGenerator<T>(url, config?, { queryParams?, pageSize?, page?, delay?, getTotalCount? }): AsyncGenerator<T>
 ```
 
-`page_size` must be a positive number; anything else rejects with a `RangeError` on the first `.next()`. Without a total (see `getTotalCount`, which reads `response.total`, then `response.data.total`, by default) the generator never stops on its own, so stop iterating yourself.
+`pageSize` (or `page_size`) defaults to 10 and is sent as the `page_size` query param. It must be a positive number; anything else rejects with a `RangeError` on the first `.next()`.
+
+It stops after the page that reaches the total (`getTotalCount` reads `response.total`, then `response.data.total`, by default), or after a page with no records (`response.data` or `response.data.data` is an empty array). For any other response shape without a total it doesn't stop on its own, so stop iterating yourself.
 
 #### useErrorResponse
 
