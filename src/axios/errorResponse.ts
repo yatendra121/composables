@@ -2,6 +2,7 @@ import { getCurrentScope, onScopeDispose } from "vue";
 import { isApiErrorResponse } from "@qnx/client";
 import type { ApiErrorResponseValue } from "@qnx/client";
 import { isRecord } from "../isRecord";
+import { isServerRendering } from "./ssr";
 import type { AxiosError } from "axios";
 
 /**
@@ -27,6 +28,7 @@ const scopedHandlers: Handler[] = [];
  * - In a component (or effect scope) it applies while that is mounted, over the app-wide
  *   one, and is removed when it unmounts, so it never outlives the router or store it
  *   uses. With several, the latest still mounted runs.
+ * - In a component rendered on the server it does nothing: the server never unmounts it.
  */
 export const onUnauthenticated = (handler: () => unknown): (() => void) => {
     // A wrapper, so the same function registered twice is two entries, each removed once.
@@ -38,6 +40,10 @@ export const onUnauthenticated = (handler: () => unknown): (() => void) => {
             if (appHandler === entry) appHandler = undefined;
         };
     }
+
+    // A server render never unmounts its components, so a handler registered there would
+    // never be removed, and every page rendered would add one.
+    if (isServerRendering()) return () => {};
 
     scopedHandlers.push(entry);
     const remove = () => {

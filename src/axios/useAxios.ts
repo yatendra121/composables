@@ -2,6 +2,7 @@ import { getCurrentScope, isRef, onScopeDispose, ref, shallowRef, toValue, watch
 import axios from "axios";
 import { getAxiosInstance } from "./instance";
 import { readErrorResponse } from "./errorResponse";
+import { isServerRendering } from "./ssr";
 
 import type { MaybeRefOrGetter, Ref, ShallowRef } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
@@ -68,7 +69,9 @@ export interface UseAxiosOptions extends RequestConfig {
     /**
      * Send the request as soon as `useAxios` is called and, when the URL is a ref or
      * getter and `useAxios` runs in a component (or effect scope), again whenever it
-     * changes, until the component unmounts. Defaults to `true`. With `false`, nothing is
+     * changes, until the component unmounts. Defaults to `true`. While Vue renders on the
+     * server, nothing is sent and `isLoading` is `true`, matching the client's first
+     * render; the client sends the request. With `false`, nothing is
      * sent until `execute()` is called, which reads the URL's current value.
      */
     immediate?: boolean;
@@ -197,7 +200,12 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
         onScopeDispose(() => abort());
     }
 
-    if (immediate) {
+    if (immediate && isServerRendering()) {
+        // A server render doesn't wait for this request, so its body would be thrown away,
+        // and a relative URL fails on the server. Render the loading state instead: it is
+        // what the client renders first, so hydration matches, and the client sends it.
+        isLoading.value = true;
+    } else if (immediate) {
         void execute();
         // A ref or getter URL refetches when its value changes; the newer request
         // cancels the one in flight. A plain string can't change, so it needs no watcher.
