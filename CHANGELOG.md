@@ -28,6 +28,7 @@ Breaking changes
 - useAxios: `data` is a shallow ref, like `errorData` and `error`. A new response still updates it, but changing a field inside the body (`data.value.name = 'x'`) no longer triggers updates; assign a new object instead (`data.value = { ...data.value, name: 'x' }`), or copy the body into your own `ref()` / `reactive()` to edit it. `data.value` is now the body itself, the same object `execute()` resolves with, instead of a deep reactive proxy of it
 - useAxios: `isLoading`, `isFinished` and `isAborted` are typed read-only. They were never meant to be set from outside: a consumer setting `isLoading` to `false` made `abort()` do nothing
 - vue: the peer dependency is `^3.3.0` instead of `*`, for `toValue()`
+- axios: the peer dependency is `^1.2.3` instead of `*`. The types use `RawAxiosRequestConfig`, which axios first exports in 1.2.3; with an older axios, TypeScript reports it missing
 - types: the request config of `useAxios`, `execute()`, `useAsyncAxios` and `useAsyncAxiosGenerator` is the new `RequestConfig`, axios's `RawAxiosRequestConfig` without `url`. A `url` in an object literal is now a type error instead of being silently ignored; a config typed `RawAxiosRequestConfig` is still accepted
 - readErrorResponse: an untyped `AxiosError`, such as what `axios.isAxiosError(e)` narrows to (`AxiosError<any>`), gets `data` typed as the `@qnx/response` error body instead of `any`
 

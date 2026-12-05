@@ -98,7 +98,7 @@
         "vue": "^3.5.44"
     },
     "peerDependencies": {
-        "axios": "*",
+        "axios": "^1.2.3",
         "vue": "^3.3.0"
     },
     "peerDependenciesMeta": {

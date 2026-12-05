@@ -62,7 +62,7 @@ bun install @qnx/composables
 Both are optional, depending on the features you use:
 
 ```bash
-# For the composables in @qnx/composables/axios (Vue 3.3 or later)
+# For the composables in @qnx/composables/axios (axios 1.2.3 or later, Vue 3.3 or later)
 npm install axios vue
 ```
 
