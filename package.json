@@ -11,9 +11,7 @@
     },
     "funding": "https://github.com/sponsors/yatendra121",
     "scripts": {
-        "serve": "vite preview",
         "build": "vite build",
-        "dev": "vite",
         "test:unit": "vitest",
         "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json"
     },

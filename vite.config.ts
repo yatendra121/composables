@@ -1,7 +1,6 @@
 /// <reference types="vitest/config" />
 
 import { defineConfig } from "vite";
-import { resolve } from "node:path";
 import dts from "vite-plugin-dts";
 
 export default defineConfig({
@@ -9,6 +8,7 @@ export default defineConfig({
         dts({
             tsconfigPath: "./tsconfig.json",
             include: ["src/**/*.ts"],
+            exclude: ["src/**/__tests__/**"],
             compilerOptions: { noEmit: false, declaration: true },
             bundleTypes: true
         })
@@ -16,10 +16,8 @@ export default defineConfig({
     build: {
         target: "esnext",
         lib: {
-            entry: {
-                index: resolve(__dirname, "src/index.ts"),
-                axios: resolve(__dirname, "src/axios/index.ts")
-            },
+            // Paths are relative to the project root.
+            entry: { index: "src/index.ts", axios: "src/axios/index.ts" },
             fileName: (format, entryName) =>
                 format === "es" ? `${entryName}.js` : `${entryName}.${format}`,
             formats: ["es", "cjs"]
@@ -29,7 +27,6 @@ export default defineConfig({
         }
     },
     test: {
-        globals: true,
         environment: "jsdom",
         exclude: ["**/node_modules/**", "**/dist/**", ".claude/**"]
     }

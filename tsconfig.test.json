@@ -3,7 +3,7 @@
     // tsconfig.json, which builds the library, so library code can't reach for Node APIs.
     "extends": "./tsconfig.json",
     "compilerOptions": {
-        "types": ["vitest/globals", "node"]
+        "types": ["node"]
     },
     "include": ["src/**/*.ts", "vite.config.ts"]
 }

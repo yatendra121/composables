@@ -4,16 +4,15 @@
         "module": "ESNext",
         "moduleResolution": "bundler",
         "lib": ["ESNext", "DOM", "DOM.Iterable"],
-        "useDefineForClassFields": true,
         "strict": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,
         "noImplicitReturns": true,
         "esModuleInterop": true,
-        "resolveJsonModule": false,
         "skipLibCheck": true,
         "noEmit": true,
-        "types": ["vitest/globals"]
+        // No ambient types: the library runs in browsers, so it can't reach for Node APIs.
+        "types": []
     },
     "include": ["src/index.ts", "src/axios/index.ts"]
 }
