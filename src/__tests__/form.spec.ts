@@ -1,5 +1,6 @@
 import { objectToFormData, objectToQueryString } from "../form";
 import { describe, expect, test, it, vi } from "vitest";
+import { computed, reactive, ref } from "vue";
 
 /** Declared as an interface on purpose: interfaces have no implicit index signature. */
 interface Profile {
@@ -259,5 +260,44 @@ describe("objectToFormData and objectToQueryString agree", () => {
             "tags[1]",
             "address[city]"
         ]);
+    });
+});
+
+describe("refs and reactive objects", () => {
+    test("reads refs through, at any depth", () => {
+        const name = ref("Ann");
+        const tags = ref(["a", "b"]);
+        const obj = { name, profile: { age: ref(0) }, tags };
+
+        expect(objectToQueryString(obj)).toBe(
+            "name=Ann&profile%5Bage%5D=0&tags%5B0%5D=a&tags%5B1%5D=b"
+        );
+        const fd = objectToFormData(obj);
+        expect([...fd.keys()]).toEqual(["name", "profile[age]", "tags[0]", "tags[1]"]);
+    });
+
+    test("accepts a ref holding the object", () => {
+        const form = ref({ name: "Ann", city: "X" });
+
+        expect(objectToQueryString(form)).toBe("name=Ann&city=X");
+        expect(objectToFormData(form).get("name")).toBe("Ann");
+    });
+
+    test("reads a reactive object like a plain one", () => {
+        const form = reactive({ name: "Ann", when: new Date(0), file: new Blob(["x"]), nested: { n: 1 } });
+        const fd = objectToFormData(form);
+
+        expect(fd.get("when")).toBe("1970-01-01T00:00:00.000Z");
+        expect(fd.get("file")).toBeInstanceOf(Blob);
+        expect(fd.get("nested[n]")).toBe("1");
+    });
+
+    test("a computed query string follows the reactive object it reads", () => {
+        const filters = reactive({ status: 1, tags: [] as string[] });
+        const query = computed(() => objectToQueryString(filters));
+
+        expect(query.value).toBe("status=1");
+        filters.tags.push("x");
+        expect(query.value).toBe("status=1&tags%5B0%5D=x");
     });
 });

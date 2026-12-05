@@ -1,3 +1,7 @@
+import { unref } from "vue";
+
+import type { MaybeRef } from "vue";
+
 const isValidDate = (value: Date) => !Number.isNaN(value.getTime());
 
 // `typeof` first, so a runtime without a global Blob doesn't throw.
@@ -12,7 +16,9 @@ const isBlob = (value: unknown): value is Blob =>
  * - a Blob or File is passed through as is
  * - nested objects and arrays are walked; an empty one adds nothing
  * - `null`, `undefined`, `""` and `NaN` are left out; `0` and `false` are sent
- * Only own enumerable keys are read.
+ * - a ref is read through, at any depth, so `{ name }` with `const name = ref("")`
+ *   sends the name, not the ref's internals
+ * Only own enumerable keys are read. A `reactive()` object is read like a plain one.
  */
 const walk = (
     obj: object,
@@ -25,7 +31,7 @@ const walk = (
         if (!Object.hasOwn(source, property)) continue;
 
         const key = prefix ? `${prefix}[${property}]` : property;
-        const value = source[property];
+        const value: unknown = unref(source[property]);
 
         if (value instanceof Date) {
             if (isValidDate(value)) visit(key, value.toISOString());
@@ -44,22 +50,23 @@ const walk = (
 // `interface` has no index signature and would not be assignable to a Record.
 
 /**
- * Converts an object to `FormData`. With a `prefix`, top-level keys are nested under it
+ * Converts an object, or a ref holding one, to `FormData`. With a `prefix`, top-level keys are nested under it
  * (`user[name]`).
  */
-export const objectToFormData = (obj: object, prefix?: string): FormData => {
+export const objectToFormData = (obj: MaybeRef<object>, prefix?: string): FormData => {
     const fd = new FormData();
-    walk(obj, prefix, (key, value) => fd.append(key, value));
+    walk(unref(obj), prefix, (key, value) => fd.append(key, value));
     return fd;
 };
 
 /**
- * Converts an object to a URL-encoded query string, without a leading `?`. With a
+ * Converts an object, or a ref holding one, to a URL-encoded query string, without a
+ * leading `?`. With a
  * `prefix`, top-level keys are nested under it (`filter[status]=1`).
  */
-export const objectToQueryString = (obj: object, prefix?: string): string => {
+export const objectToQueryString = (obj: MaybeRef<object>, prefix?: string): string => {
     const pairs: string[] = [];
-    walk(obj, prefix, (key, value) => {
+    walk(unref(obj), prefix, (key, value) => {
         // A query string can't carry a file, so a Blob is left out.
         if (typeof value === "string") {
             pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
