@@ -1,9 +1,9 @@
-import { getCurrentScope, onScopeDispose, ref, shallowRef } from "vue";
+import { getCurrentScope, isRef, onScopeDispose, ref, shallowRef, toValue, watch } from "vue";
 import axios from "axios";
 import { getAxiosInstance } from "./instance";
 import { readErrorResponse } from "./errorResponse";
 
-import type { Ref } from "vue";
+import type { MaybeRefOrGetter, Ref, ShallowRef } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
 import type { GenericAbortSignal, RawAxiosRequestConfig } from "axios";
 
@@ -26,18 +26,22 @@ const followSignal = (target: AbortController, from?: GenericAbortSignal): (() =
 };
 
 export interface UseAxiosReturn<T, E> {
-    /** The response body of the latest successful request. */
-    data: Ref<T | undefined>;
+    /**
+     * The response body of the latest successful request. A shallow ref: a new response
+     * replaces the body, but changing a field inside it doesn't trigger updates. Assign
+     * a new object (`data.value = { ...data.value, name }`) to change it.
+     */
+    data: ShallowRef<T | undefined>;
     /** The error body of a failed request; see `readErrorResponse` for which failures land here. */
-    errorData: Ref<E | undefined>;
+    errorData: ShallowRef<E | undefined>;
     /** Set when the request failed in a way `errorData` can't carry: no response, or a non-API body. */
-    error: Ref<Error | undefined>;
-    /** True while a request is in flight. */
-    isLoading: Ref<boolean>;
-    /** True once the latest request has settled or was aborted. */
-    isFinished: Ref<boolean>;
-    /** True when `abort()` (or unmounting) stopped the latest request. */
-    isAborted: Ref<boolean>;
+    error: ShallowRef<Error | undefined>;
+    /** True while a request is in flight. Read-only: `useAxios` keeps it in step. */
+    isLoading: Readonly<Ref<boolean>>;
+    /** True once the latest request has settled or was aborted. Read-only. */
+    isFinished: Readonly<Ref<boolean>>;
+    /** True when `abort()` (or unmounting) stopped the latest request. Read-only. */
+    isAborted: Readonly<Ref<boolean>>;
     /** Aborts the request in flight. Does nothing once it has finished. */
     abort: (message?: string) => void;
     /**
@@ -53,8 +57,9 @@ export interface UseAxiosReturn<T, E> {
 /** The axios request config, plus two options of `useAxios`'s own. */
 export interface UseAxiosOptions extends RawAxiosRequestConfig {
     /**
-     * Send the request as soon as `useAxios` is called. Defaults to `true`. With `false`,
-     * nothing is sent until `execute()` is called.
+     * Send the request as soon as `useAxios` is called and, when the URL is a ref or
+     * getter, again whenever it changes. Defaults to `true`. With `false`, nothing is
+     * sent until `execute()` is called, which reads the URL's current value.
      */
     immediate?: boolean;
     /**
@@ -66,18 +71,24 @@ export interface UseAxiosOptions extends RawAxiosRequestConfig {
 }
 
 /**
+ * Sends a request and keeps its state in refs.
+ *
+ * @param url - The URL, or a ref or getter returning it, such as
+ * `` () => `/users/${id.value}` ``. Each request reads its current value.
  * @typeParam T - The response body.
  * @typeParam E - The error body in `errorData`. Defaults to the `@qnx/response` error
  * body; pass your own for an API that sends something else.
  */
 export function useAxios<T = unknown, E = ApiErrorResponseValue>(
-    url: string,
+    url: MaybeRefOrGetter<string>,
     options: UseAxiosOptions = {}
 ): UseAxiosReturn<T, E> {
     const { immediate = true, abortOnUnmount = true, ...config } = options;
-    const instance = getAxiosInstance();
 
-    const data = ref<T>();
+    // Shallow: a response body is replaced, not edited, and a deep ref would wrap every
+    // object in it in a proxy, so `data.value` would no longer be the body `execute()`
+    // resolves with.
+    const data = shallowRef<T>();
     const isFinished = ref(false);
     const isLoading = ref(false);
     const isAborted = ref(false);
@@ -118,7 +129,8 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
         // newer request replaced must not overwrite it.
         const isCurrent = () => current === controller && !controller.signal.aborted;
 
-        return instance<T>(url, { ...merged, signal: controller.signal })
+        // Read when sent, so a later setAxiosInstance() and the URL's current value apply.
+        return getAxiosInstance()<T>(toValue(url), { ...merged, signal: controller.signal })
             .then((res) => {
                 if (!isCurrent()) return undefined;
                 data.value = res.data;
@@ -149,7 +161,14 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
         onScopeDispose(() => abort());
     }
 
-    if (immediate) void execute();
+    if (immediate) {
+        void execute();
+        // A ref or getter URL refetches when its value changes; the newer request
+        // cancels the one in flight. A plain string can't change, so it needs no watcher.
+        if (isRef(url) || typeof url === "function") {
+            watch(() => toValue(url), () => void execute());
+        }
+    }
 
     return {
         data,

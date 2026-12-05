@@ -97,7 +97,7 @@
     },
     "peerDependencies": {
         "axios": "*",
-        "vue": "*"
+        "vue": "^3.3.0"
     },
     "peerDependenciesMeta": {
         "axios": {

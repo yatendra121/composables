@@ -1,6 +1,7 @@
 import { describe, test, expect, expectTypeOf, vi } from "vitest";
 import axios from "axios";
-import { createApp, effectScope, h } from "vue";
+import { createApp, effectScope, h, isReactive, isShallow, nextTick, ref, watch } from "vue";
+import type { Ref } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
 import type { AxiosInstance } from "axios";
 import { setAxiosInstance, useAxios } from "../";
@@ -572,5 +573,156 @@ describe("useAxios immediate and execute()", () => {
 
         expect(requests[0].config.signal?.aborted).toBe(true);
         expect(state.isAborted.value).toBe(true);
+    });
+
+    describe("reactivity", () => {
+        /** A fake instance whose requests settle only when the test resolves them. */
+        function pendingInstance() {
+            const requests: { url: string; resolve: (body: unknown) => void }[] = [];
+            const fn = vi.fn(
+                (url: string) =>
+                    new Promise((resolve) => {
+                        requests.push({ url, resolve: (body) => resolve({ data: body }) });
+                    })
+            );
+            setAxiosInstance(fn as unknown as AxiosInstance);
+            return requests;
+        }
+
+        test("a getter URL refetches when its value changes", async () => {
+            const { instance, calls } = recordingInstance({ ok: true });
+            setAxiosInstance(instance);
+            const id = ref(1);
+
+            const scope = effectScope();
+            scope.run(() => useAxios(() => `/users/${id.value}`));
+            id.value = 2;
+            await nextTick();
+
+            expect(calls.map((c) => c.url)).toEqual(["/users/1", "/users/2"]);
+            scope.stop();
+        });
+
+        test("a ref URL refetches when it changes", async () => {
+            const { instance, calls } = recordingInstance({ ok: true });
+            setAxiosInstance(instance);
+            const url = ref("/a");
+
+            const scope = effectScope();
+            scope.run(() => useAxios(url));
+            url.value = "/b";
+            await nextTick();
+
+            expect(calls.map((c) => c.url)).toEqual(["/a", "/b"]);
+            scope.stop();
+        });
+
+        test("a getter that recomputes to the same URL doesn't refetch", async () => {
+            const { instance, calls } = recordingInstance({ ok: true });
+            setAxiosInstance(instance);
+            const filters = ref({ page: 1, unrelated: 0 });
+
+            const scope = effectScope();
+            scope.run(() => useAxios(() => `/users?page=${filters.value.page}`));
+            filters.value = { page: 1, unrelated: 1 };
+            await nextTick();
+
+            expect(calls).toHaveLength(1);
+            scope.stop();
+        });
+
+        test("the response for an old URL never overwrites the newer one", async () => {
+            const requests = pendingInstance();
+            const id = ref(1);
+
+            const scope = effectScope();
+            const { data } = scope.run(() => useAxios(() => `/users/${id.value}`))!;
+            id.value = 2;
+            await nextTick();
+
+            requests[1].resolve({ id: 2 });
+            await flush();
+            requests[0].resolve({ id: 1 });
+            await flush();
+
+            expect(data.value).toEqual({ id: 2 });
+            scope.stop();
+        });
+
+        test("with immediate: false, a URL change sends nothing; execute() reads the current URL", async () => {
+            const { instance, calls } = recordingInstance({ ok: true });
+            setAxiosInstance(instance);
+            const id = ref(1);
+
+            const scope = effectScope();
+            const { execute } = scope.run(() => useAxios(() => `/users/${id.value}`, { immediate: false }))!;
+            id.value = 2;
+            await nextTick();
+            expect(calls).toHaveLength(0);
+
+            await execute();
+            expect(calls.map((c) => c.url)).toEqual(["/users/2"]);
+            scope.stop();
+        });
+
+        test("stops refetching once its scope is disposed", async () => {
+            const { instance, calls } = recordingInstance({ ok: true });
+            setAxiosInstance(instance);
+            const id = ref(1);
+
+            const scope = effectScope();
+            scope.run(() => useAxios(() => `/users/${id.value}`));
+            scope.stop();
+            id.value = 2;
+            await nextTick();
+
+            expect(calls).toHaveLength(1);
+        });
+
+        test("sends through the instance set when the request is sent, not when useAxios ran", async () => {
+            setAxiosInstance(recordingInstance({ from: "old" }).instance);
+            const { execute } = useAxios("/x", { immediate: false });
+
+            const { instance, calls } = recordingInstance({ from: "new" });
+            setAxiosInstance(instance);
+
+            await expect(execute()).resolves.toEqual({ from: "new" });
+            expect(calls).toHaveLength(1);
+        });
+
+        test("data holds the body itself, the same object execute() resolves with", async () => {
+            const body = { user: { name: "a" } };
+            setAxiosInstance(recordingInstance(body).instance);
+
+            const { data, execute } = useAxios<typeof body>("/x", { immediate: false });
+            const result = await execute();
+
+            expect(data.value).toBe(result);
+            expect(isReactive(data.value)).toBe(false);
+            expect(isShallow(data)).toBe(true);
+        });
+
+        test("assigning a new body to data triggers watchers", async () => {
+            setAxiosInstance(recordingInstance({ name: "a" }).instance);
+            const { data, execute } = useAxios<{ name: string }>("/x", { immediate: false });
+            await execute();
+
+            const seen: unknown[] = [];
+            const stop = watch(data, (value) => seen.push(value));
+            data.value = { ...data.value!, name: "b" };
+            await nextTick();
+            stop();
+
+            expect(seen).toEqual([{ name: "b" }]);
+        });
+
+        test("the state flags are typed read-only", () => {
+            setAxiosInstance(recordingInstance({}).instance);
+            const { isLoading, isFinished, isAborted } = useAxios("/x", { immediate: false });
+
+            expectTypeOf(isLoading).toEqualTypeOf<Readonly<Ref<boolean>>>();
+            expectTypeOf(isFinished).toEqualTypeOf<Readonly<Ref<boolean>>>();
+            expectTypeOf(isAborted).toEqualTypeOf<Readonly<Ref<boolean>>>();
+        });
     });
 });
