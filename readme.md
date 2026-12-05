@@ -17,7 +17,7 @@
     - [useAsyncAxios](#useasyncaxios)
     - [useAsyncAxiosGenerator](#useasyncaxiosgenerator)
     - [readErrorResponse](#readerrorresponse)
-    - [setHandleUnauthenticated](#sethandleunauthenticated)
+    - [onUnauthenticated](#onunauthenticated)
 - [API Reference](#-api-reference)
   - [Core Utilities](#core-utilities-1)
   - [Axios Composables](#axios-composables)
@@ -30,7 +30,7 @@
 | Feature                    | Description                                                    |
 | -------------------------- | -------------------------------------------------------------- |
 | 📦 Form Utilities          | Convert objects to `FormData` or query strings with ease       |
-| ⚡ Reactive Requests       | `useAxios` returns reactive refs for response, loading, errors |
+| ⚡ Reactive Requests       | `useAxios` returns reactive refs for data, loading, errors     |
 | 🔄 Async Support           | `useAsyncAxios` for promise-based request handling             |
 | 📄 Paginated Generator     | `useAsyncAxiosGenerator` for cursor/page-based data fetching   |
 | 🚫 Built-in Error Handling | Reads `@qnx/response` error bodies and handles 401 for you     |
@@ -133,7 +133,7 @@ Returns reactive refs for the response body, its loading state and errors. The r
 ```ts
 import { useAxios } from '@qnx/composables/axios'
 
-const { response, isLoading, errorResponse } = useAxios<User[]>('/users')
+const { data: users, isLoading, errorResponse } = useAxios<User[]>('/users')
 ```
 
 For a request that a user action sends, such as a form submit, pass `immediate: false` and call `execute()`. It resolves with the response body, or `undefined` if the request failed:
@@ -185,14 +185,14 @@ try {
 }
 ```
 
-#### setHandleUnauthenticated
+#### onUnauthenticated
 
 Registers a global callback invoked automatically when a `401 Unauthorized` response is received.
 
 ```ts
-import { setHandleUnauthenticated } from '@qnx/composables/axios'
+import { onUnauthenticated } from '@qnx/composables/axios'
 
-setHandleUnauthenticated(() => {
+onUnauthenticated(() => {
   router.push('/login')
 })
 ```
@@ -227,14 +227,14 @@ useAxios<T, E>(url: string, options?: UseAxiosOptions): UseAxiosReturn<T, E>
 
 | Returned Ref / Method | Type              | Description                           |
 | --------------------- | ----------------- | ------------------------------------- |
-| `response`            | `Ref<T>`          | Response body of the latest successful request |
+| `data`                | `Ref<T>`          | Response body of the latest successful request |
 | `errorResponse`       | `Ref<E>`          | Error body: a `@qnx/response` error of any status, or any 400/422 body. `E` defaults to `ApiErrorResponseValue` |
 | `error`               | `Ref<Error>`      | Any other failure (no response, or a 5xx/403/404 body that isn't an API error), with the axios error as `cause` |
 | `isLoading`           | `Ref<boolean>`    | `true` while the request is in flight |
 | `isFinished`          | `Ref<boolean>`    | `true` once the request completes or is aborted |
 | `isAborted`           | `Ref<boolean>`    | `true` if the request was aborted     |
 | `abort(message?)`     | `Function`        | Aborts the in-flight request through its `AbortSignal` |
-| `execute(config?)`    | `Function`        | Sends the request (again), cancelling one in flight, and resolves with the response body, or `undefined` if it failed or was aborted. `config` is shallow-merged over the original. `response` keeps its value until the new one arrives. Never rejects |
+| `execute(config?)`    | `Function`        | Sends the request (again), cancelling one in flight, and resolves with the response body, or `undefined` if it failed or was aborted. `config` is shallow-merged over the original. `data` keeps its value until the new one arrives. Never rejects |
 
 #### useAsyncAxios
 
@@ -272,15 +272,15 @@ A typed `AxiosError<Body>` infers `T`; for anything else, such as the `unknown` 
 
 | Response | Behavior |
 | -------- | -------- |
-| 401 | Calls the handler set by `setHandleUnauthenticated`; `data` is `undefined` |
+| 401 | Calls the handler set by `onUnauthenticated`; `data` is `undefined` |
 | A `@qnx/response` error body (has a string `errorCode`), any other status | `data` is the body, so 403, 404, 409 and 429 messages and field errors are readable |
 | 400 or 422 with any other body | `data` is the body, for APIs that don't send an `errorCode` |
 | Anything else, or no response | Throws an `Error` with the axios error as `cause` |
 
-#### setHandleUnauthenticated
+#### onUnauthenticated
 
 ```ts
-setHandleUnauthenticated(fn: () => void | Promise<void>): void
+onUnauthenticated(fn: () => void | Promise<void>): void
 ```
 
 #### setAxiosInstance / getAxiosInstance
@@ -297,6 +297,7 @@ Sets and returns the instance the composables use; it starts as `axios.create()`
 | 0.8 | 1.0 |
 | --- | --- |
 | `AxiosPlugin.setInstance(i)` / `AxiosPlugin.getInstance()` | `setAxiosInstance(i)` / `getAxiosInstance()` |
+| `useAxios`: `response` | `data` |
 | `useAxios`: `loading`, `finished` | `isLoading`, `isFinished` |
 | `useAxios`: `aborted`, `canceled` | `isAborted` |
 | `useAxios`: `cancel()` | `abort()` |
@@ -305,6 +306,7 @@ Sets and returns the instance the composables use; it starts as `axios.create()`
 | `useAxios` / `useAsyncAxios` cancel through a `CancelToken` | Through an `AbortSignal`. A mock adapter must listen to `config.signal` |
 | `useAsyncAxios(url, config, { cancelToken })` | `useAsyncAxios(url, { ...config, signal })` |
 | `cancelToken` export | `axios.CancelToken`, or better an `AbortController` |
+| `setHandleUnauthenticated(fn)` | `onUnauthenticated(fn)` |
 | `const { eResponse } = await useErrorResponse().getErrorResponse(e)` | `const { data } = readErrorResponse(e)`; `status` and `statusText` are plain values |
 | `useAsyncAxiosGenerator(url, config, { page_size, queryParams, ... })` | `useAsyncAxiosGenerator(url, { ...config, pageSize, params, ... })` |
 | `AsyncAxiosGeneratorOptions` type | `UseAsyncAxiosGeneratorOptions` |
