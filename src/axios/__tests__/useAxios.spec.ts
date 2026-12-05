@@ -679,6 +679,47 @@ describe("useAxios immediate and execute()", () => {
             expect(calls).toHaveLength(1);
         });
 
+        test("outside a scope, a getter URL adds no watcher: it is read when a request is sent", async () => {
+            const { instance, calls } = recordingInstance({ ok: true });
+            setAxiosInstance(instance);
+            const id = ref(1);
+
+            // As from an event handler, clicked twice: each call must not leave a watcher behind.
+            const first = useAxios(() => `/users/${id.value}`);
+            useAxios(() => `/users/${id.value}`);
+            id.value = 2;
+            await nextTick();
+            expect(calls.map((c) => c.url)).toEqual(["/users/1", "/users/1"]);
+
+            await first.execute();
+            expect(calls.at(-1)!.url).toBe("/users/2");
+        });
+
+        test("in a component, a prop-driven URL refetches until unmount, then stops", async () => {
+            const { instance, calls } = recordingInstance({ ok: true });
+            setAxiosInstance(instance);
+            const id = ref(1);
+            const Child = {
+                props: { id: Number },
+                setup(props: { id: number }) {
+                    useAxios(() => `/users/${props.id}`);
+                    return () => null;
+                }
+            };
+            const app = createApp({ render: () => h(Child, { id: id.value }) });
+            app.mount(document.createElement("div"));
+
+            id.value = 2;
+            await nextTick();
+            await nextTick();
+            app.unmount();
+            id.value = 3;
+            await nextTick();
+            await nextTick();
+
+            expect(calls.map((c) => c.url)).toEqual(["/users/1", "/users/2"]);
+        });
+
         test("sends through the instance set when the request is sent, not when useAxios ran", async () => {
             setAxiosInstance(recordingInstance({ from: "old" }).instance);
             const { execute } = useAxios("/x", { immediate: false });

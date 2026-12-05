@@ -58,7 +58,8 @@ export interface UseAxiosReturn<T, E> {
 export interface UseAxiosOptions extends RawAxiosRequestConfig {
     /**
      * Send the request as soon as `useAxios` is called and, when the URL is a ref or
-     * getter, again whenever it changes. Defaults to `true`. With `false`, nothing is
+     * getter and `useAxios` runs in a component (or effect scope), again whenever it
+     * changes, until the component unmounts. Defaults to `true`. With `false`, nothing is
      * sent until `execute()` is called, which reads the URL's current value.
      */
     immediate?: boolean;
@@ -165,7 +166,10 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
         void execute();
         // A ref or getter URL refetches when its value changes; the newer request
         // cancels the one in flight. A plain string can't change, so it needs no watcher.
-        if (isRef(url) || typeof url === "function") {
+        // Outside a component or effect scope nothing would ever stop the watcher, and
+        // useAxios called from an event handler would add one per click, so there the
+        // URL is only read when a request is sent.
+        if ((isRef(url) || typeof url === "function") && getCurrentScope()) {
             watch(() => toValue(url), () => void execute());
         }
     }
