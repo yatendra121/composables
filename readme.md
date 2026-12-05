@@ -20,6 +20,7 @@
     - [readErrorResponse](#readerrorresponse)
     - [onUnauthenticated](#onunauthenticated)
 - [Server-side rendering and other environments](#-server-side-rendering-and-other-environments)
+  - [One copy of Vue](#one-copy-of-vue)
 - [API Reference](#-api-reference)
   - [Core Utilities](#core-utilities-1)
   - [Axios Composables](#axios-composables)
@@ -58,12 +59,14 @@ bun install @qnx/composables
 
 #### Peer Dependencies
 
-@qnx/composables has optional peer dependencies depending on the features you use:
+Both are optional, depending on the features you use:
 
 ```bash
-# Required for Axios integration features
+# For the composables in @qnx/composables/axios (Vue 3.3 or later)
 npm install axios vue
 ```
+
+The form helpers and response helpers in `@qnx/composables` need neither, so they also work in an app without Vue. Vue 3.3 through 3.6 is supported, including components in Vue 3.6's Vapor mode.
 
 ## 💡 Usage
 
@@ -260,6 +263,17 @@ While Vue renders on the server (`renderToString` or a stream):
 - **`setAxiosInstance` and an app-wide `onUnauthenticated` are shared by every request the server handles.** Call them once at startup. For an instance per request, such as one that forwards the visitor's cookies, use [`provideAxiosInstance`](#provideaxiosinstance) on each request's app; with `setAxiosInstance`, concurrent requests would use each other's.
 
 Outside a server render, as in a Node script or a test, `useAxios` sends its request as usual.
+
+### One copy of Vue
+
+The composables must run on the same copy of Vue as your app: with a second copy, a component's refs don't update what it renders, and unmounting doesn't abort its request. That happens when the package resolves its own `vue`, as a package linked from a monorepo workspace does (`"@qnx/composables": "workspace:*"`). In development Vite dedupes `vue` for you, so it only shows in a production build. Tell your bundler to use one copy:
+
+```ts
+// vite.config.ts
+export default defineConfig({
+  resolve: { dedupe: ['vue'] }
+})
+```
 
 ## 📘 API Reference
 

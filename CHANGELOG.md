@@ -56,6 +56,8 @@ Bugs
 - useAsyncAxiosGenerator: aborting the `signal` cuts a `delay` short instead of waiting it out before the next request is cancelled, and the timer and abort listener are removed after each delay
 - useAxios: requests go through the axios instance set when they are sent, not the one set when `useAxios` ran, so `execute()` after a later `setAxiosInstance()` uses the new instance, as `useAsyncAxios` already did
 - objectToFormData / objectToQueryString: a ref, at the top or nested (`{ name }` with `const name = ref('')`), is read through instead of sending the ref's internals (`name[__v_isRef]=true`, `name[_value]=...`)
+- `@qnx/composables` (the form and response helpers) no longer needs `vue` installed, as its optional peer dependency promises; only `@qnx/composables/axios` imports it
+- package: `@qnx/composables/package.json` is exported, for tools that read a package's manifest
 
 Features
 
