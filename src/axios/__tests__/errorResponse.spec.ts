@@ -199,6 +199,18 @@ describe("readErrorResponse", () => {
         expectTypeOf(data).toEqualTypeOf<{ errors: { a: string[] } } | undefined>();
     });
 
+    test("a response without a numeric status is treated as no response", () => {
+        const odd = { message: "odd", response: { data: { errorCode: "x" } } };
+
+        expect(() => readErrorResponse(odd)).toThrow("odd");
+    });
+
+    test("a missing statusText reads as an empty string", () => {
+        const { statusText } = readErrorResponse({ response: { status: 422, data: {} } });
+
+        expect(statusText).toBe("");
+    });
+
     test("throws and logs when there is no response (network error)", () => {
         const errorSpy = vi.spyOn(console, "error");
 

@@ -5,7 +5,8 @@ import { readErrorResponse } from "./errorResponse";
 
 import type { MaybeRefOrGetter, Ref, ShallowRef } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
-import type { GenericAbortSignal, RawAxiosRequestConfig } from "axios";
+import type { GenericAbortSignal } from "axios";
+import type { RequestConfig } from "./useAsyncAxios";
 
 /**
  * Aborts `target` when `from` aborts, so a `signal` the caller passes keeps working next
@@ -15,7 +16,8 @@ import type { GenericAbortSignal, RawAxiosRequestConfig } from "axios";
  */
 const followSignal = (target: AbortController, from?: GenericAbortSignal): (() => void) => {
     if (!from) return () => {};
-    const reason = () => (from as Partial<AbortSignal>).reason;
+    // GenericAbortSignal doesn't declare `reason`; a real AbortSignal has it.
+    const reason = () => ("reason" in from ? from.reason : undefined);
     if (from.aborted) {
         target.abort(reason());
         return () => {};
@@ -25,7 +27,11 @@ const followSignal = (target: AbortController, from?: GenericAbortSignal): (() =
     return () => from.removeEventListener?.("abort", listener);
 };
 
-export interface UseAxiosReturn<T, E> {
+/**
+ * @typeParam T - The response body.
+ * @typeParam E - The error body in `errorData`. Defaults to the `@qnx/response` error body.
+ */
+export interface UseAxiosReturn<T = unknown, E = ApiErrorResponseValue> {
     /**
      * The response body of the latest successful request. A shallow ref: a new response
      * replaces the body, but changing a field inside it doesn't trigger updates. Assign
@@ -51,11 +57,11 @@ export interface UseAxiosReturn<T, E> {
      * and `data` keeps its value until the new one arrives. Never rejects: failures land
      * in `error` / `errorData`.
      */
-    execute: (config?: RawAxiosRequestConfig) => Promise<T | undefined>;
+    execute: (config?: RequestConfig) => Promise<T | undefined>;
 }
 
 /** The axios request config, plus two options of `useAxios`'s own. */
-export interface UseAxiosOptions extends RawAxiosRequestConfig {
+export interface UseAxiosOptions extends RequestConfig {
     /**
      * Send the request as soon as `useAxios` is called and, when the URL is a ref or
      * getter and `useAxios` runs in a component (or effect scope), again whenever it
@@ -110,7 +116,7 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
         isFinished.value = true;
     };
 
-    const execute = (overrides: RawAxiosRequestConfig = {}): Promise<T | undefined> => {
+    const execute = (overrides: RequestConfig = {}): Promise<T | undefined> => {
         // A newer request replaces one still in flight, without marking it aborted.
         if (isLoading.value) current?.abort();
 
@@ -144,7 +150,8 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
                 } catch (unhandled: unknown) {
                     // Thrown when there is no response or no error body to keep. Nothing awaits
                     // this chain, so rethrowing would be an unhandled rejection.
-                    error.value = unhandled as Error;
+                    error.value =
+                        unhandled instanceof Error ? unhandled : new Error(String(unhandled), { cause: unhandled });
                 }
                 return undefined;
             })

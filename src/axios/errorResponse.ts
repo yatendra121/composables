@@ -1,9 +1,15 @@
 import { getCurrentScope, onScopeDispose } from "vue";
 import { isApiErrorResponse } from "@qnx/client";
 import type { ApiErrorResponseValue } from "@qnx/client";
+import { isRecord } from "../isRecord";
 import type { AxiosError } from "axios";
 
-type Handler = () => void | Promise<void>;
+/**
+ * What runs on a 401. Its return value is ignored, so `() => router.push("/login")`, which
+ * returns a promise of a navigation result, fits. A promise it returns is awaited only to
+ * log a rejection.
+ */
+type Handler = () => unknown;
 
 const defaultHandler: Handler = () =>
     console.warn("[@qnx/composables] 401 received; register a handler with onUnauthenticated()");
@@ -22,7 +28,7 @@ const scopedHandlers: Handler[] = [];
  *   one, and is removed when it unmounts, so it never outlives the router or store it
  *   uses. With several, the latest still mounted runs.
  */
-export const onUnauthenticated = (handler: () => void | Promise<void>): (() => void) => {
+export const onUnauthenticated = (handler: () => unknown): (() => void) => {
     // A wrapper, so the same function registered twice is two entries, each removed once.
     const entry: Handler = () => handler();
 
@@ -51,13 +57,27 @@ const runHandler = (handler: Handler) => {
     }
 };
 
-/** A failed request's status and error body. */
-export interface ErrorResponse<T> {
+/**
+ * A failed request's status and error body.
+ *
+ * @typeParam T - The error body. Defaults to the `@qnx/response` error body.
+ */
+export interface ErrorResponse<T = ApiErrorResponseValue> {
     status: number;
     statusText: string;
     /** The error body. Undefined for a 401. */
     data: T | undefined;
 }
+
+/**
+ * `T`, or the `@qnx/response` error body when `T` says nothing: `any`, as
+ * `axios.isAxiosError(e)` narrows to, or `unknown`, as a bare `AxiosError` has.
+ */
+type KnownOr<T> = 0 extends 1 & T
+    ? ApiErrorResponseValue
+    : unknown extends T
+      ? ApiErrorResponseValue
+      : T;
 
 /**
  * Reads a failed request's status and error body:
@@ -67,29 +87,33 @@ export interface ErrorResponse<T> {
  * - 400 or 422 with any other body: `data` is the body, for APIs without an `errorCode`
  * - anything else, or no response: throws an `Error` with the original error as `cause`
  *
- * A typed `AxiosError<Body>` infers the body type. Anything else, such as the `unknown` of
+ * A typed `AxiosError<Body>` infers the body type; an untyped one, such as what
+ * `axios.isAxiosError(e)` narrows to, gets the `@qnx/response` error body. Anything else, such as the `unknown` of
  * a `catch (e)`, is accepted too: an interceptor or adapter can reject with any value.
  */
-export function readErrorResponse<T>(error: AxiosError<T>): ErrorResponse<T>;
+export function readErrorResponse<T>(error: AxiosError<T>): ErrorResponse<KnownOr<T>>;
 export function readErrorResponse<T = ApiErrorResponseValue>(error: unknown): ErrorResponse<T>;
 export function readErrorResponse<T>(e: unknown): ErrorResponse<T> {
-    const error = e as AxiosError<T> | null | undefined;
-    const response = error?.response;
-    const message = error?.message ?? String(e);
+    const message = isRecord(e) && typeof e.message === "string" ? e.message : String(e);
+    const response = isRecord(e) && isRecord(e.response) ? e.response : undefined;
+    const status = response?.status;
 
-    if (!response) {
+    if (!response || typeof status !== "number") {
         console.error("API Error (No response):", message);
         throw new Error(message, { cause: e });
     }
 
+    const statusText = typeof response.statusText === "string" ? response.statusText : "";
     let data: T | undefined;
-    if (response.status === 401) {
+    if (status === 401) {
         runHandler(scopedHandlers.at(-1) ?? appHandler ?? defaultHandler);
-    } else if ([400, 422].includes(response.status) || isApiErrorResponse(response.data)) {
-        data = response.data;
+    } else if ([400, 422].includes(status) || isApiErrorResponse(response.data)) {
+        // The one cast: the body's shape is what the caller declares T to be; nothing at
+        // runtime can check it.
+        data = response.data as T;
     } else {
         throw new Error(message, { cause: e });
     }
 
-    return { status: response.status, statusText: response.statusText, data };
+    return { status, statusText, data };
 }

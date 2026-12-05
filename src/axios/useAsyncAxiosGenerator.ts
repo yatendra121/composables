@@ -1,11 +1,21 @@
 import { useAsyncAxios } from "./useAsyncAxios";
 
-import type { GenericAbortSignal, RawAxiosRequestConfig } from "axios";
+import { isRecord } from "../isRecord";
 
-/** The axios request config, plus the paging options. */
-export interface UseAsyncAxiosGeneratorOptions<T> extends RawAxiosRequestConfig {
-    /** Query params sent with every page, next to `page` and `page_size`. Not mutated. */
-    params?: Record<string, unknown>;
+import type { GenericAbortSignal } from "axios";
+import type { RequestConfig } from "./useAsyncAxios";
+
+/**
+ * The axios request config, plus the paging options.
+ *
+ * @typeParam T - A page's response body, which `getTotalCount` reads.
+ */
+export interface UseAsyncAxiosGeneratorOptions<T = unknown> extends RequestConfig {
+    /**
+     * Query params sent with every page, next to `page` and `page_size`. Not mutated.
+     * Typed `object`, so a value typed with an `interface` fits.
+     */
+    params?: object;
     /**
      * Records per page, a positive number. Defaults to 10. Sent as the `page_size` query
      * param; override that through `params`.
@@ -23,9 +33,12 @@ export interface UseAsyncAxiosGeneratorOptions<T> extends RawAxiosRequestConfig 
     getTotalCount?: (body: T) => number | undefined;
 }
 
-const defaultGetTotalCount = <T>(body: T): number | undefined => {
-    const page = body as { total?: number; data?: { total?: number } } | null | undefined;
-    return page?.total ?? page?.data?.total;
+/** Reads `body.total`, then `body.data.total`. A numeric string counts; anything else is no total. */
+const defaultGetTotalCount = (body: unknown): number | undefined => {
+    if (!isRecord(body)) return undefined;
+    const total = body.total ?? (isRecord(body.data) ? body.data.total : undefined);
+    const count = typeof total === "string" && total.trim() !== "" ? Number(total) : total;
+    return typeof count === "number" && !Number.isNaN(count) ? count : undefined;
 };
 
 /**
@@ -33,8 +46,8 @@ const defaultGetTotalCount = <T>(body: T): number | undefined => {
  * empty array. Any other shape is never counted as empty.
  */
 const isEmptyPage = (response: unknown): boolean => {
-    const data = (response as { data?: unknown } | null | undefined)?.data;
-    const items = Array.isArray(data) ? data : (data as { data?: unknown } | null | undefined)?.data;
+    const data = isRecord(response) ? response.data : undefined;
+    const items = Array.isArray(data) ? data : isRecord(data) ? data.data : undefined;
     return Array.isArray(items) && items.length === 0;
 };
 

@@ -154,6 +154,30 @@ describe("useAsyncAxiosGenerator", () => {
         expect(calls).toHaveLength(3);
     });
 
+    test("reads a numeric-string total", async () => {
+        const { instance, calls } = recordingInstance({ data: [1], total: "25" });
+        setAxiosInstance(instance);
+
+        for await (const _page of useAsyncAxiosGenerator("/users")) {
+            /* drain */
+        }
+
+        expect(calls).toHaveLength(3);
+    });
+
+    test("a total that isn't a number is no total: it stops at the first empty page", async () => {
+        const calls = pagedInstance([
+            { data: [1], total: { value: 1 } },
+            { data: [], total: { value: 1 } }
+        ]);
+
+        for await (const _page of useAsyncAxiosGenerator("/users", { pageSize: 1 })) {
+            /* drain */
+        }
+
+        expect(calls).toHaveLength(2);
+    });
+
     /** Answers page N with `pages[N - 1]`, and an empty list after the last one. */
     function pagedInstance(pages: unknown[]) {
         const calls: string[] = [];

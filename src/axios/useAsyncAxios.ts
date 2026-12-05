@@ -3,6 +3,12 @@ import { getAxiosInstance } from "./instance";
 import type { RawAxiosRequestConfig } from "axios";
 
 /**
+ * The axios request config the composables take. `url` is left out: it is the first
+ * argument, and axios would ignore one in the config anyway.
+ */
+export type RequestConfig = Omit<RawAxiosRequestConfig, "url">;
+
+/**
  * Sends a request and resolves with the response body. Rejects with axios's error. To
  * cancel it, pass an `AbortController`'s `signal` in the config.
  *
@@ -10,7 +16,7 @@ import type { RawAxiosRequestConfig } from "axios";
  */
 export async function useAsyncAxios<T = unknown>(
     url: string,
-    config: RawAxiosRequestConfig = {}
+    config: RequestConfig = {}
 ): Promise<T> {
     const res = await getAxiosInstance()<T>(url, config);
     return res.data;

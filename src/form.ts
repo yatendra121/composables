@@ -1,4 +1,5 @@
 import { unref } from "vue";
+import { isRecord } from "./isRecord";
 
 import type { MaybeRef } from "vue";
 
@@ -25,20 +26,20 @@ const walk = (
     prefix: string | undefined,
     visit: (key: string, value: string | Blob) => void
 ): void => {
-    const source = obj as Record<string, unknown>;
+    // Own enumerable string keys, as `for...in` with `hasOwn` would read. Annotated, so
+    // the `any` Object.entries returns for an `object` becomes `unknown`.
+    const entries: [string, unknown][] = Object.entries(obj);
 
-    for (const property in source) {
-        if (!Object.hasOwn(source, property)) continue;
-
+    for (const [property, raw] of entries) {
         const key = prefix ? `${prefix}[${property}]` : property;
-        const value: unknown = unref(source[property]);
+        const value = unref(raw);
 
         if (value instanceof Date) {
             if (isValidDate(value)) visit(key, value.toISOString());
         } else if (isBlob(value)) {
             // Covers File too: FormData keeps a File's own name.
             visit(key, value);
-        } else if (value !== null && typeof value === "object") {
+        } else if (isRecord(value)) {
             walk(value, key, visit);
         } else if (value || value === 0 || value === false) {
             visit(key, String(value));
@@ -50,8 +51,8 @@ const walk = (
 // `interface` has no index signature and would not be assignable to a Record.
 
 /**
- * Converts an object, or a ref holding one, to `FormData`. With a `prefix`, top-level keys are nested under it
- * (`user[name]`).
+ * Converts an object, or a ref holding one, to `FormData`. With a `prefix`, top-level
+ * keys are nested under it (`user[name]`).
  */
 export const objectToFormData = (obj: MaybeRef<object>, prefix?: string): FormData => {
     const fd = new FormData();
@@ -61,8 +62,7 @@ export const objectToFormData = (obj: MaybeRef<object>, prefix?: string): FormDa
 
 /**
  * Converts an object, or a ref holding one, to a URL-encoded query string, without a
- * leading `?`. With a
- * `prefix`, top-level keys are nested under it (`filter[status]=1`).
+ * leading `?`. With a `prefix`, top-level keys are nested under it (`filter[status]=1`).
  */
 export const objectToQueryString = (obj: MaybeRef<object>, prefix?: string): string => {
     const pairs: string[] = [];
