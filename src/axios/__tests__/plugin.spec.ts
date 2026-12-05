@@ -1,6 +1,6 @@
 import { describe, test, expect, afterEach } from "vitest";
 import axios from "axios";
-import { AxiosPlugin, cancelToken, setAxiosInstance } from "../plugin";
+import { AxiosPlugin, cancelToken, getAxiosInstance, setAxiosInstance } from "../plugin";
 
 describe("AxiosPlugin", () => {
     // The plugin holds a process-wide singleton; restore it after each test so
@@ -33,6 +33,15 @@ describe("AxiosPlugin", () => {
 
         setAxiosInstance(custom);
 
+        expect(AxiosPlugin.getInstance()).toBe(custom);
+    });
+
+    test("getAxiosInstance returns the instance setAxiosInstance set", () => {
+        const custom = axios.create({ baseURL: "https://get.test" });
+
+        setAxiosInstance(custom);
+
+        expect(getAxiosInstance()).toBe(custom);
         expect(AxiosPlugin.getInstance()).toBe(custom);
     });
 

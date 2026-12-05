@@ -1,13 +1,7 @@
 import axios from "axios";
-import { AxiosPlugin } from "./plugin";
+import { getAxiosInstance } from "./plugin";
 
-import type {
-    AxiosInstance,
-    Cancel,
-    CancelToken,
-    CancelTokenSource,
-    RawAxiosRequestConfig
-} from "axios";
+import type { Cancel, CancelToken, CancelTokenSource, RawAxiosRequestConfig } from "axios";
 
 /**
  * Cancels `target` when `from` is cancelled, so a `cancelToken` the caller passes keeps
@@ -35,7 +29,7 @@ export async function useAsyncAxios<T = unknown>(
     args: RawAxiosRequestConfig = {},
     option: UseAsyncAxiosOptions = {}
 ): Promise<T> {
-    const instance: AxiosInstance = AxiosPlugin.getInstance();
+    const instance = getAxiosInstance();
 
     // The config, `signal` and `cancelToken` included, reaches axios as is. Only when it
     // has a `cancelToken` and `option.cancelToken` too are the two linked into one.

@@ -1,11 +1,11 @@
 import { getCurrentScope, onScopeDispose, ref, shallowRef } from "vue";
 import axios from "axios";
-import { AxiosPlugin } from "./plugin";
+import { getAxiosInstance } from "./plugin";
 import useErrorResponse from "./useErrorResponse";
 
 import type { Ref } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
-import type { AxiosInstance, GenericAbortSignal, RawAxiosRequestConfig } from "axios";
+import type { GenericAbortSignal, RawAxiosRequestConfig } from "axios";
 
 /**
  * Aborts `target` when `from` aborts, so a `signal` the caller passes keeps working next
@@ -71,7 +71,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
     args: RawAxiosRequestConfig = {},
     options: UseAxiosOptions = {}
 ): UseAxiosReturn<T, E> {
-    const instance: AxiosInstance = AxiosPlugin.getInstance();
+    const instance = getAxiosInstance();
 
     const response = ref<T>();
     const isFinished = ref(false);
