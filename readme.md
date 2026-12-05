@@ -13,6 +13,7 @@
     - [Response helpers](#response-helpers)
   - [Axios Integration](#axios-integration)
     - [setAxiosInstance](#setaxiosinstance)
+    - [provideAxiosInstance](#provideaxiosinstance)
     - [useAxios](#useaxios)
     - [useAsyncAxios](#useasyncaxios)
     - [useAsyncAxiosGenerator](#useasyncaxiosgenerator)
@@ -129,6 +130,21 @@ api.interceptors.request.use((config) => {
 
 You can also pass an instance you created yourself: `setAxiosInstance(axios.create({ ... }))`.
 
+#### provideAxiosInstance
+
+Gives one app its own instance, which its components use instead of the global one. On a server, where each request creates its own app, that gives each request its own instance, such as one that forwards the visitor's cookies:
+
+```ts
+import { provideAxiosInstance } from '@qnx/composables/axios'
+
+// In the server's request handler
+const app = createSSRApp(App)
+provideAxiosInstance(app, { baseURL: 'http://api.internal', headers: { cookie: req.headers.cookie } })
+const html = await renderToString(app)
+```
+
+The composables look for it where `inject()` works: in `setup`, in a lifecycle hook such as `onServerPrefetch`, or in `app.runWithContext()`. `useAxios` and `useAsyncAxiosGenerator` keep the instance they found, so `execute()` from an event handler and pages read later use it too. `useAsyncAxios` looks when it is called, so call it before any `await`; after one, it uses the global instance. To give part of an app its own instance, `provide(axiosInstanceKey, instance)` in a component.
+
 #### useAxios
 
 Returns reactive refs for the response body, its loading state and errors. The request is sent right away:
@@ -241,7 +257,7 @@ While Vue renders on the server (`renderToString` or a stream):
 - **`useAxios` doesn't send its request.** The render doesn't wait for it, so its body would be thrown away, and a relative `baseURL` such as `/api` fails on the server. It renders the loading state (`isLoading` is `true`), which is what the client renders first, so hydration matches, and the client then sends the request. A request you send yourself, with `execute()` or `useAsyncAxios` (as in `onServerPrefetch`), is still sent.
 - **No state is carried from server to client.** If the server renders data that `useAxios` fetched, the client's first render shows the loading state and hydration won't match. To render fetched data on the server, use your framework's tools for it, such as Nuxt's `useFetch` or `useAsyncData`, or Pinia state transfer.
 - **`onUnauthenticated` in a component does nothing.** The server never unmounts components, so the handler would never be removed and each page rendered would add one.
-- **`setAxiosInstance` and an app-wide `onUnauthenticated` are shared by every request the server handles.** Call them once at startup. Don't set a per-request instance, such as one that forwards the visitor's cookies: concurrent requests would use each other's.
+- **`setAxiosInstance` and an app-wide `onUnauthenticated` are shared by every request the server handles.** Call them once at startup. For an instance per request, such as one that forwards the visitor's cookies, use [`provideAxiosInstance`](#provideaxiosinstance) on each request's app; with `setAxiosInstance`, concurrent requests would use each other's.
 
 Outside a server render, as in a Node script or a test, `useAxios` sends its request as usual.
 
@@ -339,14 +355,16 @@ While an async handler is running, further 401s don't run it again, so requests 
 
 Returns a function that removes the handler. Called outside a component, it sets the app-wide handler, and a later call replaces it. Called in a component, the handler applies while that component is mounted, over the app-wide one, and is removed when it unmounts.
 
-#### setAxiosInstance / getAxiosInstance
+#### setAxiosInstance / provideAxiosInstance / getAxiosInstance
 
 ```ts
 setAxiosInstance(instanceOrConfig: AxiosInstance | CreateAxiosDefaults): AxiosInstance
+provideAxiosInstance(app: App, instanceOrConfig: AxiosInstance | CreateAxiosDefaults): AxiosInstance
 getAxiosInstance(): AxiosInstance
+axiosInstanceKey: InjectionKey<AxiosInstance>
 ```
 
-Sets and returns the instance the composables use; it starts as `axios.create()`. Given a config, `setAxiosInstance` creates the instance with `axios.create(config)`.
+`setAxiosInstance` sets the global instance; it starts as `axios.create()`. `provideAxiosInstance` gives one app its own, and `provide(axiosInstanceKey, instance)` gives one component and its children their own. Given a config, both create the instance with `axios.create(config)`, and both return it. `getAxiosInstance` returns the instance the composables would use where it is called: the provided one where `inject()` works, otherwise the global one.
 
 ## ⬆️ Upgrading from 0.8
 
