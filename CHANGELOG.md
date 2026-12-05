@@ -29,6 +29,7 @@ Breaking changes
 - useAxios: `isLoading`, `isFinished` and `isAborted` are typed read-only. They were never meant to be set from outside: a consumer setting `isLoading` to `false` made `abort()` do nothing
 - vue: the peer dependency is `^3.3.0` instead of `*`, for `toValue()`
 - axios: the peer dependency is `^1.2.3` instead of `*`. The types use `RawAxiosRequestConfig`, which axios first exports in 1.2.3; with an older axios, TypeScript reports it missing
+- build: the package ships ES modules only; the CommonJS build (`dist/*.cjs`) is removed, and Node 20.19 or later (or 22.12 or later) is required. `require()` still works there, as Node loads ES modules for it, and now returns the same module `import` does. With both builds, an app that imported the package and also required it (directly or through a CommonJS dependency) had two copies, each with its own `setAxiosInstance` instance, `onUnauthenticated` handler and `axiosInstanceKey`. A CommonJS TypeScript project needs `"module": "nodenext"` (TypeScript 5.8+) or `"node20"` (TypeScript 5.9+); `"node16"` reports TS1479
 - types: the request config of `useAxios`, `execute()`, `useAsyncAxios` and `useAsyncAxiosGenerator` is the new `RequestConfig`, axios's `RawAxiosRequestConfig` without `url`. A `url` in an object literal is now a type error instead of being silently ignored; a config typed `RawAxiosRequestConfig` is still accepted
 - readErrorResponse: an untyped `AxiosError`, such as what `axios.isAxiosError(e)` narrows to (`AxiosError<any>`), gets `data` typed as the `@qnx/response` error body instead of `any`
 
@@ -58,8 +59,6 @@ Bugs
 - useAxios: requests go through the axios instance set when they are sent, not the one set when `useAxios` ran, so `execute()` after a later `setAxiosInstance()` uses the new instance, as `useAsyncAxios` already did
 - objectToFormData / objectToQueryString: a ref, at the top or nested (`{ name }` with `const name = ref('')`), is read through instead of sending the ref's internals (`name[__v_isRef]=true`, `name[_value]=...`)
 - `@qnx/composables` (the form and response helpers) no longer needs `vue` installed, as its optional peer dependency promises; only `@qnx/composables/axios` imports it
-- types: `require()` gets declarations of its own (`.d.cts`). The package is `"type": "module"`, so TypeScript read the one `.d.ts` as ESM, and a CommonJS project with `"module": "node16"` failed with TS1479 on `import ... from '@qnx/composables'`
-- build: `main` points at the CommonJS build, for tools that read `main` and `require()` it
 - build: importing `@qnx/composables/axios` creates no axios instance; the default one is created on first use. An app that imports only `readErrorResponse` no longer bundles axios
 - build: `@qnx/client` is re-exported by name instead of with `export *`, so a bundler that keeps it external can still drop the parts an app doesn't import
 - build: the published code isn't minified, so stack traces in an app show real names; the app's own build minifies it

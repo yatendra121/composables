@@ -76,7 +76,7 @@ There are two entry points: `@qnx/composables` for the form and response helpers
 import { useAxios } from '@qnx/composables/axios'
 ```
 
-Both work with `import` (ES modules) and `require()` (CommonJS), with type declarations for each.
+The package ships ES modules only. `require()` loads them too on Node 20.19 or later, so a CommonJS app or test runner can use it, and gets the same copy `import` does: an instance set through one is the one the other uses. In a CommonJS TypeScript project, set `"module": "nodenext"` (TypeScript 5.8+) or `"node20"` (TypeScript 5.9+); `"node16"` assumes a Node that can't `require()` ES modules and reports an error.
 
 ## 💡 Usage
 
@@ -263,7 +263,7 @@ onUnauthenticated(() => {
 
 ## 🖥️ Server-side rendering and other environments
 
-The composables use no `window`, `document` or storage. They need `setTimeout` and `AbortController`, and `objectToFormData` needs a global `FormData`: browsers, Node 18+, Deno, Bun and edge workers all have them.
+The composables use no `window`, `document` or storage. They need `setTimeout` and `AbortController`, and `objectToFormData` needs a global `FormData`: browsers, Node 20.19+, Deno, Bun and edge workers all have them.
 
 While Vue renders on the server (`renderToString` or a stream):
 
@@ -413,6 +413,7 @@ axiosInstanceKey: InjectionKey<AxiosInstance>
 | `useAsyncAxiosGenerator(url, config, { page_size, queryParams, ... })` | `useAsyncAxiosGenerator(url, { ...config, pageSize, params, ... })`. `params` is sent as axios `params`, so an array is sent as `ids[]=1` instead of `ids[0]=1` |
 | `AsyncAxiosGeneratorOptions` type | `UseAsyncAxiosGeneratorOptions` |
 | Error bodies only for 400 and 422 | Also for any status whose body is a `@qnx/response` error, such as 404 or 409 |
+| CommonJS build (`dist/*.cjs`), Node 18 | ES modules only; `require()` loads them on Node 20.19+ / 22.12+. CommonJS TypeScript projects need `"module": "nodenext"` (TS 5.8+) or `"node20"` (TS 5.9+) |
 
 `@qnx/client` 1.0 changes the re-exported response classes too: see its [upgrade notes](https://github.com/yatendra121/qnx/tree/main/packages/client#%EF%B8%8F-upgrading-from-0x).
 

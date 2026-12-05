@@ -29,7 +29,7 @@
     ],
     "sideEffects": false,
     "engines": {
-        "node": ">=18.0.0"
+        "node": "^20.19.0 || >=22.12.0"
     },
     "packageManager": "pnpm@10.10.0",
     "main": "./src/index.ts",
@@ -54,29 +54,17 @@
         }
     },
     "publishConfig": {
-        "main": "./dist/index.cjs",
+        "main": "./dist/index.js",
         "module": "./dist/index.js",
         "types": "./dist/index.d.ts",
         "exports": {
             ".": {
-                "import": {
-                    "types": "./dist/index.d.ts",
-                    "default": "./dist/index.js"
-                },
-                "require": {
-                    "types": "./dist/index.d.cts",
-                    "default": "./dist/index.cjs"
-                }
+                "types": "./dist/index.d.ts",
+                "default": "./dist/index.js"
             },
             "./axios": {
-                "import": {
-                    "types": "./dist/axios.d.ts",
-                    "default": "./dist/axios.js"
-                },
-                "require": {
-                    "types": "./dist/axios.d.cts",
-                    "default": "./dist/axios.cjs"
-                }
+                "types": "./dist/axios.d.ts",
+                "default": "./dist/axios.js"
             },
             "./package.json": "./package.json"
         },
