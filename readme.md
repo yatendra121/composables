@@ -133,18 +133,18 @@ Returns reactive refs for the response body, its loading state and errors. The r
 ```ts
 import { useAxios } from '@qnx/composables/axios'
 
-const { data: users, isLoading, errorResponse } = useAxios<User[]>('/users')
+const { data: users, isLoading, errorData } = useAxios<User[]>('/users')
 ```
 
 For a request that a user action sends, such as a form submit, pass `immediate: false` and call `execute()`. It resolves with the response body, or `undefined` if the request failed:
 
 ```ts
-const { execute, isLoading, errorResponse } = useAxios<User>('/users', { method: 'POST', immediate: false })
+const { execute, isLoading, errorData } = useAxios<User>('/users', { method: 'POST', immediate: false })
 
 const onSubmit = async () => {
   const user = await execute({ data: form })
   if (user) router.push(`/users/${user.id}`)
-  // otherwise errorResponse.value?.errors has the field errors
+  // otherwise errorData.value?.errors has the field errors
 }
 ```
 
@@ -172,7 +172,7 @@ for await (const page of useAsyncAxiosGenerator<UserPage>('/users', { params: { 
 
 #### readErrorResponse
 
-Reads a failed request's status and error body. `useAxios` uses it for `errorResponse`; call it yourself after `useAsyncAxios`.
+Reads a failed request's status and error body. `useAxios` uses it for `errorData`; call it yourself after `useAsyncAxios`.
 
 ```ts
 import { readErrorResponse, useAsyncAxios } from '@qnx/composables/axios'
@@ -203,10 +203,10 @@ onUnauthenticated(() => {
 
 | Function                              | Description                                     |
 | ------------------------------------- | ----------------------------------------------- |
-| `objectToFormData(obj, form?, ns?)`   | Recursively converts an object to `FormData`    |
+| `objectToFormData(obj, prefix?)`      | Recursively converts an object to `FormData`    |
 | `objectToQueryString(obj, prefix?)`   | Converts an object to a URL query string        |
 
-Both follow the same rules. Nested keys are bracketed (`user[city]`, `ids[0]`). Dates become ISO strings. `0` and `false` are sent; `null`, `undefined`, `""`, `NaN`, invalid dates and empty objects are left out. A `Blob` or `File` is appended to `FormData` and left out of a query string.
+Both take the object and an optional `prefix` that nests the top-level keys (`user[name]`), and follow the same rules. Nested keys are bracketed (`user[city]`, `ids[0]`). Dates become ISO strings. `0` and `false` are sent; `null`, `undefined`, `""`, `NaN`, invalid dates and empty objects are left out. A `Blob` or `File` is appended to `FormData` and left out of a query string.
 
 ### Axios Composables
 
@@ -228,7 +228,7 @@ useAxios<T, E>(url: string, options?: UseAxiosOptions): UseAxiosReturn<T, E>
 | Returned Ref / Method | Type              | Description                           |
 | --------------------- | ----------------- | ------------------------------------- |
 | `data`                | `Ref<T>`          | Response body of the latest successful request |
-| `errorResponse`       | `Ref<E>`          | Error body: a `@qnx/response` error of any status, or any 400/422 body. `E` defaults to `ApiErrorResponseValue` |
+| `errorData`           | `Ref<E>`          | Error body: a `@qnx/response` error of any status, or any 400/422 body. `E` defaults to `ApiErrorResponseValue` |
 | `error`               | `Ref<Error>`      | Any other failure (no response, or a 5xx/403/404 body that isn't an API error), with the axios error as `cause` |
 | `isLoading`           | `Ref<boolean>`    | `true` while the request is in flight |
 | `isFinished`          | `Ref<boolean>`    | `true` once the request completes or is aborted |
@@ -254,7 +254,7 @@ useAsyncAxiosGenerator<T>(url: string, options?: UseAsyncAxiosGeneratorOptions<T
 
 | Option          | Default | Description |
 | --------------- | ------- | ----------- |
-| `params`        |         | Query params sent with every page, next to `page` and `page_size`, encoded like `objectToQueryString` |
+| `params`        |         | Query params sent with every page, next to `page` and `page_size`. Sent as axios `params`, so they are encoded as in `useAxios` |
 | `pageSize`      | `10`    | Records per page, sent as `page_size`. Must be a positive number, or the first `.next()` rejects with a `RangeError` |
 | `page`          | `1`     | The page to start from. `.next(n)` jumps to page `n` |
 | `delay`         | `0`     | Milliseconds to wait between pages |
@@ -302,13 +302,15 @@ Sets and returns the instance the composables use; it starts as `axios.create()`
 | `useAxios`: `aborted`, `canceled` | `isAborted` |
 | `useAxios`: `cancel()` | `abort()` |
 | `useAxios(url, config, { immediate, abortOnUnmount })` | `useAxios(url, { ...config, immediate, abortOnUnmount })` |
-| `useAxios`: `errorResponse` typed `any` | `ApiErrorResponseValue`; pass your own as `useAxios<T, MyError>()` |
+| `useAxios`: `errorResponse` | `errorData`, typed `ApiErrorResponseValue` instead of `any`; pass your own as `useAxios<T, MyError>()` |
+| `useAxios<T>` with `T` defaulting to `any` | `T` defaults to `unknown`: pass the body type, as in `useAxios<User>()` |
+| `objectToFormData(obj, form, namespace)` | `objectToFormData(obj, prefix)`; to add to an existing `FormData`, append the entries yourself |
 | `useAxios` / `useAsyncAxios` cancel through a `CancelToken` | Through an `AbortSignal`. A mock adapter must listen to `config.signal` |
 | `useAsyncAxios(url, config, { cancelToken })` | `useAsyncAxios(url, { ...config, signal })` |
 | `cancelToken` export | `axios.CancelToken`, or better an `AbortController` |
 | `setHandleUnauthenticated(fn)` | `onUnauthenticated(fn)` |
 | `const { eResponse } = await useErrorResponse().getErrorResponse(e)` | `const { data } = readErrorResponse(e)`; `status` and `statusText` are plain values |
-| `useAsyncAxiosGenerator(url, config, { page_size, queryParams, ... })` | `useAsyncAxiosGenerator(url, { ...config, pageSize, params, ... })` |
+| `useAsyncAxiosGenerator(url, config, { page_size, queryParams, ... })` | `useAsyncAxiosGenerator(url, { ...config, pageSize, params, ... })`. `params` is sent as axios `params`, so an array is sent as `ids[]=1` instead of `ids[0]=1` |
 | `AsyncAxiosGeneratorOptions` type | `UseAsyncAxiosGeneratorOptions` |
 | Error bodies only for 400 and 422 | Also for any status whose body is a `@qnx/response` error, such as 404 or 409 |
 

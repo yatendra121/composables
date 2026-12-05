@@ -8,26 +8,29 @@ Breaking changes
   - `ApiSuccessResponse.getMessage()` and `ApiErrorResponse.getError()` are typed `string | undefined`
   - `T` defaults to `unknown` instead of `any` on `ApiResponse` and `ApiResponseValue`
   - `ApiErrors` is renamed `ApiResponseErrors`; `ApiMessage`, `ApiError`, `ApiResponseInterface`, `ApiSuccessResponseInterface` and `ApiErrorResponseInterface` are removed
-- readErrorResponse / useAxios: a `@qnx/response` error body (one with a string `errorCode`) now fills `data` / `errorResponse` at any status other than 401, such as 403, 404, 409, 429 or 500, instead of throwing / setting `error`. 400 and 422 still fill it whatever the body
+- readErrorResponse / useAxios: a `@qnx/response` error body (one with a string `errorCode`) now fills `data` / `errorData` at any status other than 401, such as 403, 404, 409, 429 or 500, instead of throwing / setting `error`. 400 and 422 still fill it whatever the body
 - objectToQueryString: `null`, `undefined`, `""`, `NaN` and invalid dates are left out, as `objectToFormData` already does, instead of being sent as `key=` (or `key=NaN`). Both helpers now share one walker, so they can't drift apart again
 - useAxios: aborts through an `AbortController` `signal` instead of an axios `CancelToken`, which axios deprecated. A `signal` in the config also aborts the request, and a `cancelToken` in the config is passed on as is. A custom adapter or mock that only listens to `config.cancelToken` no longer sees `abort()`; listen to `config.signal`
 - useAxios: returns one name per value: `isLoading`, `isFinished`, `isAborted` and `abort`. The aliases `loading`, `finished`, `canceled` and `cancel` are removed, and `aborted` is renamed `isAborted`
 - useAxios: the `response` ref is renamed `data`. It holds the response body, which `execute()` and `useAsyncAxios` also resolve with
+- useAxios: the `errorResponse` ref is renamed `errorData`, as `readErrorResponse()` calls the same body `data`
+- useAxios: the response body type `T` defaults to `unknown` instead of `any`, as in `useAsyncAxios` and `useAsyncAxiosGenerator`
+- objectToFormData: takes `(obj, prefix?)`, as `objectToQueryString` does. The `form` argument is removed and `namespace` is the second argument, renamed `prefix`
 - setHandleUnauthenticated is renamed `onUnauthenticated`
 - useAsyncAxios: the third argument, `{ cancelToken }`, is removed; pass an `AbortController`'s `signal` in the config. The config reaches axios as is, so no `cancelToken` is sent unless you pass one
 - `cancelToken`, the re-export of axios's `CancelToken`, is removed
 - AxiosPlugin is removed. Use `setAxiosInstance()` and the new `getAxiosInstance()`
 - useErrorResponse is replaced by `readErrorResponse(error)`, which returns `{ status, statusText, data }` as plain values instead of a promise of refs. An `unknown` error's `data` is typed `ApiErrorResponseValue` by default
 - useAxios: takes two arguments, `useAxios(url, options)`. The options `immediate` and `abortOnUnmount` move from the third argument into the request config, next to `method` and `data`, and are not sent to axios
-- useAsyncAxiosGenerator: takes two arguments, `useAsyncAxiosGenerator(url, options)`, with the paging options in the request config. `queryParams` is renamed `params` (still encoded into the URL like `objectToQueryString`, and not passed to axios), `page_size` is renamed `pageSize` (the query param sent is still `page_size`), and `AsyncAxiosGeneratorOptions` is renamed `UseAsyncAxiosGeneratorOptions`
+- useAsyncAxiosGenerator: takes two arguments, `useAsyncAxiosGenerator(url, options)`, with the paging options in the request config. `queryParams` is renamed `params` and is sent as axios `params`, with `page` and `page_size`, so it is encoded as in the other composables (an array as `ids[]=1` instead of `ids[0]=1`, and an empty string as `q=` instead of left out), `page_size` is renamed `pageSize` (the query param sent is still `page_size`), and `AsyncAxiosGeneratorOptions` is renamed `UseAsyncAxiosGeneratorOptions`
 - useAxios: a request still pending when the component (or effect scope) that called `useAxios` unmounts is aborted, so it no longer runs on and writes into refs nobody reads. Pass `abortOnUnmount: false` to keep the old behaviour
-- useAxios: the error body type `E` defaults to `ApiErrorResponseValue` instead of `any`, so `errorResponse` is typed. Code that read fields the type doesn't list gets `unknown` for them; pass your own type, as in `useAxios<User, MyError>()`
+- useAxios: the error body type `E` defaults to `ApiErrorResponseValue` instead of `any`, so `errorData` is typed. Code that read fields the type doesn't list gets `unknown` for them; pass your own type, as in `useAxios<User, MyError>()`
 
 Bugs
 
 - useAxios / useAsyncAxios: a `cancelToken` passed in the request config is no longer replaced by the library's own, so cancelling it cancels the request
 - build: `@qnx/client` is imported instead of copied into `dist`. The copy did not match the types, which already pointed at the real package, and an app that also installed `@qnx/client` got a second set of classes, so `instanceof ApiResponse` could fail
-- useAxios: once `abort()` runs, a response or failure that still arrives (an async interceptor, or an adapter that ignores the cancel token) no longer overwrites `data`, `error` or `errorResponse`
+- useAxios: once `abort()` runs, a response or failure that still arrives (an async interceptor, or an adapter that ignores the cancel token) no longer overwrites `data`, `error` or `errorData`
 - useAxios / readErrorResponse: a rejection that is not an `AxiosError` (an interceptor rejecting with a string, `null` or `undefined`) becomes an `Error` carrying that value as `message` and `cause`, instead of a `TypeError`
 - useAsyncAxiosGenerator: a `pageSize` that is not a positive number now rejects with a `RangeError` instead of requesting pages forever
 - useAsyncAxiosGenerator: a non-`Error` rejection is wrapped with the original value as `cause`
