@@ -10,21 +10,21 @@ import type { RecordedCall } from "./helpers";
 quietConsole();
 
 describe("useAxios", () => {
-    test("starts loading, then populates response and finishes on success", async () => {
+    test("starts loading, then populates data and finishes on success", async () => {
         const { instance } = recordingInstance({ id: 1 });
         setAxiosInstance(instance);
 
-        const { response, isLoading, isFinished } = useAxios<{ id: number }>("/x", {
+        const { data, isLoading, isFinished } = useAxios<{ id: number }>("/x", {
             method: "GET"
         });
 
         expect(isLoading.value).toBe(true);
         expect(isFinished.value).toBe(false);
-        expect(response.value).toBeUndefined();
+        expect(data.value).toBeUndefined();
 
         await flush();
 
-        expect(response.value).toEqual({ id: 1 });
+        expect(data.value).toEqual({ id: 1 });
         expect(isLoading.value).toBe(false);
         expect(isFinished.value).toBe(true);
     });
@@ -124,7 +124,7 @@ describe("useAxios", () => {
         };
         setAxiosInstance(rejectingInstance(axiosError));
 
-        const { response, errorResponse, isFinished } = useAxios<unknown, { error: string }>(
+        const { data, errorResponse, isFinished } = useAxios<unknown, { error: string }>(
             "/x",
             { method: "GET" }
         );
@@ -133,7 +133,7 @@ describe("useAxios", () => {
         await flush();
 
         expect(errorResponse.value).toEqual({ error: "bad" });
-        expect(response.value).toBeUndefined();
+        expect(data.value).toBeUndefined();
         expect(isFinished.value).toBe(true);
     });
 
@@ -188,14 +188,14 @@ describe("useAxios", () => {
             vi.fn(() => new Promise((resolve) => (settle = resolve))) as unknown as AxiosInstance
         );
 
-        const { response, isAborted, abort } = useAxios("/x", { method: "GET" });
+        const { data, isAborted, abort } = useAxios("/x", { method: "GET" });
         // The response is already on its way when abort() runs.
         settle({ data: { id: 1 } });
         abort();
         await flush();
 
         expect(isAborted.value).toBe(true);
-        expect(response.value).toBeUndefined();
+        expect(data.value).toBeUndefined();
     });
 
     test("a failure that settles after abort() leaves error and errorResponse empty", async () => {
@@ -230,10 +230,10 @@ describe("useAxios", () => {
         const { instance, calls } = recordingInstance({ ok: true });
         setAxiosInstance(instance);
 
-        const { response } = useAxios("/x");
+        const { data } = useAxios("/x");
         await flush();
 
-        expect(response.value).toEqual({ ok: true });
+        expect(data.value).toEqual({ ok: true });
         expect(calls[0].config.signal).toBeInstanceOf(AbortSignal);
     });
 
@@ -336,7 +336,7 @@ describe("useAxios", () => {
         setAxiosInstance(instance);
 
         expect(Object.keys(useAxios("/x")).sort()).toEqual(
-            ["abort", "error", "errorResponse", "execute", "isAborted", "isFinished", "isLoading", "response"]
+            ["abort", "data", "error", "errorResponse", "execute", "isAborted", "isFinished", "isLoading"]
         );
     });
 });
@@ -404,7 +404,7 @@ describe("useAxios abortOnUnmount", () => {
         scope.stop();
 
         expect(state.isAborted.value).toBe(false);
-        expect(state.response.value).toEqual({ ok: true });
+        expect(state.data.value).toEqual({ ok: true });
     });
 
     test("outside a component it neither warns nor aborts", () => {
@@ -441,7 +441,7 @@ describe("useAxios immediate and execute()", () => {
     test("immediate: false sends nothing until execute()", async () => {
         const requests = deferredInstance();
 
-        const { execute, isLoading, isFinished, response } = useAxios("/x", { immediate: false });
+        const { execute, isLoading, isFinished, data } = useAxios("/x", { immediate: false });
 
         expect(requests).toHaveLength(0);
         expect(isLoading.value).toBe(false);
@@ -452,24 +452,24 @@ describe("useAxios immediate and execute()", () => {
         requests[0].resolve({ id: 1 });
         await done;
 
-        expect(response.value).toEqual({ id: 1 });
+        expect(data.value).toEqual({ id: 1 });
         expect(isLoading.value).toBe(false);
         expect(isFinished.value).toBe(true);
     });
 
-    test("execute() refetches, keeping the old response until the new one arrives", async () => {
+    test("execute() refetches, keeping the old data until the new one arrives", async () => {
         const requests = deferredInstance();
-        const { execute, response, isFinished } = useAxios("/x");
+        const { execute, data, isFinished } = useAxios("/x");
         requests[0].resolve("first");
         await flush();
 
         const done = execute();
 
-        expect(response.value).toBe("first");
+        expect(data.value).toBe("first");
         expect(isFinished.value).toBe(false);
         requests[1].resolve("second");
         await done;
-        expect(response.value).toBe("second");
+        expect(data.value).toBe("second");
     });
 
     test("execute(config) is shallow-merged over the config useAxios got", async () => {
@@ -485,7 +485,7 @@ describe("useAxios immediate and execute()", () => {
 
     test("a new execute() cancels the one in flight, whose late result is ignored", async () => {
         const requests = deferredInstance();
-        const { execute, response, isAborted, isLoading } = useAxios("/x");
+        const { execute, data, isAborted, isLoading } = useAxios("/x");
 
         void execute();
 
@@ -495,12 +495,12 @@ describe("useAxios immediate and execute()", () => {
 
         requests[0].resolve("stale");
         await flush();
-        expect(response.value).toBeUndefined();
+        expect(data.value).toBeUndefined();
         expect(isLoading.value).toBe(true);
 
         requests[1].resolve("fresh");
         await flush();
-        expect(response.value).toBe("fresh");
+        expect(data.value).toBe("fresh");
         expect(isLoading.value).toBe(false);
     });
 

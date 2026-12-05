@@ -27,7 +27,7 @@ const followSignal = (target: AbortController, from?: GenericAbortSignal): (() =
 
 export interface UseAxiosReturn<T, E> {
     /** The response body of the latest successful request. */
-    response: Ref<T | undefined>;
+    data: Ref<T | undefined>;
     /** The error body of a failed request; see `readErrorResponse` for which failures land here. */
     errorResponse: Ref<E | undefined>;
     /** Set when the request failed in a way `errorResponse` can't carry: no response, or a non-API body. */
@@ -44,7 +44,7 @@ export interface UseAxiosReturn<T, E> {
      * Sends the request (again) and resolves with the response body, or `undefined` if it
      * failed or was aborted. `config` is shallow-merged over the config `useAxios` got. A
      * request still in flight is cancelled first, `error` and `errorResponse` are cleared,
-     * and `response` keeps its value until the new one arrives. Never rejects: failures land
+     * and `data` keeps its value until the new one arrives. Never rejects: failures land
      * in `error` / `errorResponse`.
      */
     execute: (config?: RawAxiosRequestConfig) => Promise<T | undefined>;
@@ -77,7 +77,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
     const { immediate = true, abortOnUnmount = true, ...config } = options;
     const instance = getAxiosInstance();
 
-    const response = ref<T>();
+    const data = ref<T>();
     const isFinished = ref(false);
     const isLoading = ref(false);
     const isAborted = ref(false);
@@ -121,7 +121,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
         return instance<T>(url, { ...merged, signal: controller.signal })
             .then((res) => {
                 if (!isCurrent()) return undefined;
-                response.value = res.data;
+                data.value = res.data;
                 return res.data;
             })
             .catch((e: unknown) => {
@@ -152,7 +152,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
     if (immediate) void execute();
 
     return {
-        response,
+        data,
         errorResponse,
         error,
         isLoading,
