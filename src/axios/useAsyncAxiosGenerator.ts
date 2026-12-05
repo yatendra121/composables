@@ -11,8 +11,6 @@ export interface AsyncAxiosGeneratorOptions<T> {
      * param; override that through `queryParams`.
      */
     pageSize?: number;
-    /** The same as `pageSize`, named after the query param. `pageSize` wins if both are set. */
-    page_size?: number;
     /** 1-based page to start from. Defaults to 1. */
     page?: number;
     /** Delay in milliseconds between page requests. */
@@ -53,12 +51,11 @@ export async function* useAsyncAxiosGenerator<T = unknown>(
     args: RawAxiosRequestConfig = {},
     option: AsyncAxiosGeneratorOptions<T> = {}
 ): AsyncGenerator<T, void, number | undefined> {
-    const requestedSize = option.pageSize ?? option.page_size ?? 10;
+    const pageSize = option.pageSize ?? 10;
     // With no positive page size the stop condition can never hold, so the
     // generator would request pages forever.
-    const pageSize = Number(requestedSize);
-    if (!Number.isFinite(pageSize) || pageSize <= 0) {
-        throw new RangeError(`pageSize must be a positive number, got ${String(requestedSize)}`);
+    if (!(pageSize > 0) || !Number.isFinite(pageSize)) {
+        throw new RangeError(`pageSize must be a positive number, got ${String(pageSize)}`);
     }
     const getTotalCount = option.getTotalCount ?? defaultGetTotalCount;
     let page = option.page ?? 1;
@@ -66,7 +63,7 @@ export async function* useAsyncAxiosGenerator<T = unknown>(
     const separator = url.includes("?") ? "&" : "?";
 
     while (!dataFinished) {
-        const queryParams = { page_size: requestedSize, ...(option.queryParams ?? {}), page };
+        const queryParams = { page_size: pageSize, ...(option.queryParams ?? {}), page };
 
         let response: T;
         try {
