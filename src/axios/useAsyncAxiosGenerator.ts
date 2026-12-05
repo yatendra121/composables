@@ -21,7 +21,7 @@ export interface UseAsyncAxiosGeneratorOptions<T = unknown> extends RequestConfi
      * param; override that through `params`.
      */
     pageSize?: number;
-    /** 1-based page to start from. Defaults to 1. */
+    /** 1-based page to start from, a whole number from 1. Defaults to 1. */
     page?: number;
     /** Delay in milliseconds between page requests. Cut short when `signal` aborts. */
     delay?: number;
@@ -68,6 +68,17 @@ const sleep = (ms: number, signal?: GenericAbortSignal | null): Promise<void> =>
     });
 
 /**
+ * Pages are 1-based: the stop condition, `pageSize * page >= total`, counts the records up
+ * to the end of `page`. Page 0, or a fraction or NaN, would never meet it on time.
+ */
+const checkPage = (page: number): number => {
+    if (!Number.isInteger(page) || page < 1) {
+        throw new RangeError(`page must be a whole number from 1, got ${String(page)}`);
+    }
+    return page;
+};
+
+/**
  * Async generator that walks a paginated endpoint page by page. Yields each
  * page response and accepts the next page number via `.next(page)`. Stops after a
  * page once the cumulative fetched count reaches the reported total, or the page
@@ -96,7 +107,7 @@ export async function* useAsyncAxiosGenerator<T = unknown>(
     if (!(pageSize > 0) || !Number.isFinite(pageSize)) {
         throw new RangeError(`pageSize must be a positive number, got ${String(pageSize)}`);
     }
-    let page = firstPage;
+    let page = checkPage(firstPage);
     let dataFinished = false;
 
     while (!dataFinished) {
@@ -121,6 +132,6 @@ export async function* useAsyncAxiosGenerator<T = unknown>(
         // An aborted signal cuts the delay short; axios then rejects the next request.
         if (!dataFinished && delay > 0) await sleep(delay, config.signal);
 
-        page = nextPage ?? page + 1;
+        page = nextPage === undefined ? page + 1 : checkPage(nextPage);
     }
 }

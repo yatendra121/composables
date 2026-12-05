@@ -3,7 +3,7 @@ import axios from "axios";
 import { createApp, effectScope, h, isReactive, isShallow, nextTick, ref, watch } from "vue";
 import type { Ref } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
-import type { AxiosInstance } from "axios";
+import type { AxiosInstance, InternalAxiosRequestConfig } from "axios";
 import { setAxiosInstance, useAxios } from "../";
 import { flush, quietConsole, recordingInstance, rejectingInstance } from "./helpers";
 import type { RecordedCall } from "./helpers";
@@ -767,3 +767,123 @@ describe("useAxios immediate and execute()", () => {
         });
     });
 });
+
+describe("useAxios edge cases", () => {
+    test("a caller's signal aborting the request sets isAborted", async () => {
+        setAxiosInstance(axios.create({ adapter: abortableAdapter }));
+        const caller = new AbortController();
+
+        const { isAborted, isLoading, isFinished, error } = useAxios("/x", { signal: caller.signal });
+        caller.abort();
+        await flush();
+
+        expect(isAborted.value).toBe(true);
+        expect(isLoading.value).toBe(false);
+        expect(isFinished.value).toBe(true);
+        expect(error.value).toBeUndefined();
+    });
+
+    test("an already-aborted signal: isAborted, and the body is not kept even if the adapter answers", async () => {
+        // A fake instance that ignores the signal and answers anyway.
+        setAxiosInstance(recordingInstance({ id: 1 }).instance);
+        const caller = new AbortController();
+        caller.abort();
+
+        const { data, isAborted, execute } = useAxios("/x", { signal: caller.signal, immediate: false });
+
+        await expect(execute()).resolves.toBeUndefined();
+        expect(data.value).toBeUndefined();
+        expect(isAborted.value).toBe(true);
+    });
+
+    test("a cancelled cancelToken sets isAborted", async () => {
+        setAxiosInstance(axios.create({ adapter: abortableAdapter }));
+        const source = axios.CancelToken.source();
+
+        const { isAborted } = useAxios("/x", { cancelToken: source.token });
+        source.cancel("stop");
+        await flush();
+
+        expect(isAborted.value).toBe(true);
+    });
+
+    test("a newer request replacing one in flight doesn't set isAborted", async () => {
+        setAxiosInstance(axios.create({ adapter: abortableAdapter }));
+
+        const { isAborted, execute } = useAxios("/x");
+        void execute();
+        await flush();
+
+        expect(isAborted.value).toBe(false);
+    });
+
+    test("a getter URL that throws fills error instead of throwing, then fetches once its data arrives", async () => {
+        const { instance, calls } = recordingInstance({ id: 7 });
+        setAxiosInstance(instance);
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const user = ref<{ id: number }>();
+
+        const scope = effectScope();
+        const state = scope.run(() => useAxios(() => `/users/${user.value!.id}`))!;
+        await flush();
+
+        expect(state.error.value).toBeInstanceOf(TypeError);
+        expect(state.isLoading.value).toBe(false);
+        expect(calls).toHaveLength(0);
+
+        user.value = { id: 7 };
+        await nextTick();
+        await flush();
+
+        expect(calls.map((c) => c.url)).toEqual(["/users/7"]);
+        expect(state.data.value).toEqual({ id: 7 });
+        expect(state.error.value).toBeUndefined();
+        // Vue reported no watcher error.
+        expect(warn).not.toHaveBeenCalled();
+        scope.stop();
+    });
+
+    test("an instance that throws synchronously fills error; execute() still resolves", async () => {
+        setAxiosInstance((() => {
+            throw new Error("sync boom");
+        }) as unknown as AxiosInstance);
+
+        const state = useAxios("/x", { immediate: false });
+
+        await expect(state.execute()).resolves.toBeUndefined();
+        expect(state.error.value?.message).toBe("sync boom");
+        // Not logged as an API error: no request was sent.
+        expect(console.error).not.toHaveBeenCalled();
+        expect(state.isLoading.value).toBe(false);
+        expect(state.isFinished.value).toBe(true);
+    });
+
+    test("useAxios itself never throws when the first request can't be sent", () => {
+        setAxiosInstance((() => {
+            throw "not an Error";
+        }) as unknown as AxiosInstance);
+
+        expect(() => useAxios("/x")).not.toThrow();
+    });
+
+    test("a non-Error thrown synchronously is wrapped in an Error", async () => {
+        setAxiosInstance((() => {
+            throw "plain string";
+        }) as unknown as AxiosInstance);
+
+        const { execute, error } = useAxios("/x", { immediate: false });
+        await execute();
+
+        expect(error.value).toBeInstanceOf(Error);
+        expect(error.value?.message).toBe("plain string");
+    });
+});
+
+/** An adapter that never answers, and rejects with axios's CanceledError when aborted or cancelled. */
+function abortableAdapter(config: InternalAxiosRequestConfig) {
+    return new Promise<never>((_, reject) => {
+        const cancel = () => reject(new axios.CanceledError());
+        (config.signal as AbortSignal | undefined)?.addEventListener("abort", cancel);
+        void config.cancelToken?.promise.then(cancel);
+    });
+}

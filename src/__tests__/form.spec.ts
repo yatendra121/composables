@@ -301,3 +301,55 @@ describe("refs and reactive objects", () => {
         expect(query.value).toBe("status=1&tags%5B0%5D=x");
     });
 });
+
+describe("unexpected values", () => {
+    test("functions and symbols are left out, as JSON.stringify does", () => {
+        const obj = { name: "a", onChange: () => 1, method() {}, tag: Symbol("x"), big: 10n };
+
+        expect(objectToQueryString(obj)).toBe("name=a&big=10");
+        expect([...objectToFormData(obj).keys()]).toEqual(["name", "big"]);
+    });
+
+    test("an object that contains itself throws a TypeError naming the key", () => {
+        const node: { name: string; parent?: unknown; children: unknown[] } = { name: "root", children: [] };
+        node.children.push({ name: "leaf", parent: node });
+
+        expect(() => objectToQueryString(node)).toThrow(TypeError);
+        expect(() => objectToQueryString(node)).toThrow("children[0][parent]");
+        expect(() => objectToFormData(node)).toThrow(TypeError);
+    });
+
+    test("a cycle through a reactive() proxy is caught too", () => {
+        const form = reactive({ name: "a", self: undefined as unknown });
+        form.self = form;
+
+        expect(() => objectToQueryString(form)).toThrow(TypeError);
+    });
+
+    test("the same object twice, side by side, is not a cycle", () => {
+        const address = { city: "X" };
+
+        expect(objectToQueryString({ home: address, work: address })).toBe(
+            "home%5Bcity%5D=X&work%5Bcity%5D=X"
+        );
+    });
+
+    test("an object used again after a sibling cycle check still works", () => {
+        const shared = { a: 1 };
+        const obj = { first: { inner: shared }, second: shared };
+
+        expect(objectToQueryString(obj)).toBe("first%5Binner%5D%5Ba%5D=1&second%5Ba%5D=1");
+    });
+
+    test.each([null, undefined])("%s gives an empty result", (value) => {
+        expect(objectToQueryString(value)).toBe("");
+        expect([...objectToFormData(value).keys()]).toEqual([]);
+    });
+
+    test("a ref holding undefined, like a form that hasn't loaded, gives an empty result", () => {
+        const form = ref<{ name: string }>();
+
+        expect(objectToQueryString(form)).toBe("");
+        expect([...objectToFormData(form).keys()]).toEqual([]);
+    });
+});

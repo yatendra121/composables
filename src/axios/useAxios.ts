@@ -27,6 +27,9 @@ const followSignal = (target: AbortController, from?: GenericAbortSignal): (() =
     return () => from.removeEventListener?.("abort", listener);
 };
 
+/** `e` if it is an Error, else an Error carrying it as `message` and `cause`. */
+const toError = (e: unknown): Error => (e instanceof Error ? e : new Error(String(e), { cause: e }));
+
 /**
  * @typeParam T - The response body.
  * @typeParam E - The error body in `errorData`. Defaults to the `@qnx/response` error body.
@@ -137,27 +140,52 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
         const isCurrent = () => current === controller && !controller.signal.aborted;
 
         // Read when sent, so a later setAxiosInstance() and the URL's current value apply.
-        return getAxiosInstance()<T>(toValue(url), { ...merged, signal: controller.signal })
+        // Either can throw synchronously, such as a getter reading data that hasn't loaded
+        // (`` () => `/users/${user.value.id}` ``); that becomes a failed request, so it
+        // lands in `error` like any other instead of escaping `execute()` and `useAxios`.
+        let request: Promise<{ data: T }>;
+        let sent = true;
+        try {
+            request = getAxiosInstance()<T>(toValue(url), { ...merged, signal: controller.signal });
+        } catch (e: unknown) {
+            sent = false;
+            request = Promise.reject(e);
+        }
+
+        return request
             .then((res) => {
                 if (!isCurrent()) return undefined;
                 data.value = res.data;
                 return res.data;
             })
             .catch((e: unknown) => {
-                if (!isCurrent() || axios.isCancel(e)) return undefined;
+                if (current !== controller) return undefined;
+                // Cancelled through the caller's `signal` or `cancelToken`, not abort():
+                // still an abort.
+                if (axios.isCancel(e)) {
+                    isAborted.value = true;
+                    return undefined;
+                }
+                if (controller.signal.aborted) return undefined;
+                // Nothing was sent, so there is no response to read: keep the error as is.
+                if (!sent) {
+                    error.value = toError(e);
+                    return undefined;
+                }
                 try {
                     errorData.value = readErrorResponse<E>(e).data;
                 } catch (unhandled: unknown) {
                     // Thrown when there is no response or no error body to keep. Nothing awaits
                     // this chain, so rethrowing would be an unhandled rejection.
-                    error.value =
-                        unhandled instanceof Error ? unhandled : new Error(String(unhandled), { cause: unhandled });
+                    error.value = toError(unhandled);
                 }
                 return undefined;
             })
             .finally(() => {
                 unlinkCallerSignal();
                 if (current !== controller) return;
+                // Covers a caller's `signal` aborting a request whose adapter settled anyway.
+                if (controller.signal.aborted) isAborted.value = true;
                 isLoading.value = false;
                 isFinished.value = true;
             });
@@ -177,7 +205,17 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
         // useAxios called from an event handler would add one per click, so there the
         // URL is only read when a request is sent.
         if ((isRef(url) || typeof url === "function") && getCurrentScope()) {
-            watch(() => toValue(url), () => void execute());
+            // A getter that throws (data not loaded yet) reads as `undefined` here, so Vue
+            // doesn't report it as a watcher error; execute() already put it in `error`.
+            // It still tracks what it read, so it refetches once that data arrives.
+            const currentUrl = () => {
+                try {
+                    return toValue(url);
+                } catch {
+                    return undefined;
+                }
+            };
+            watch(currentUrl, () => void execute());
         }
     }
 

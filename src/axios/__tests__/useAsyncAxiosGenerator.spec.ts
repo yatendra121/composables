@@ -400,4 +400,38 @@ describe("useAsyncAxiosGenerator", () => {
             }
         });
     });
+
+    describe("page validation", () => {
+        test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+            "rejects a starting page of %s before sending anything",
+            async (page) => {
+                const { instance, calls } = recordingInstance({ data: { total: 25 } });
+                setAxiosInstance(instance);
+
+                await expect(useAsyncAxiosGenerator("/users", { page }).next()).rejects.toThrow(RangeError);
+                expect(calls).toHaveLength(0);
+            }
+        );
+
+        test.each([0, -2, 2.5, Number.NaN])("rejects .next(%s)", async (page) => {
+            const { instance, calls } = recordingInstance({ data: { total: 100 } });
+            setAxiosInstance(instance);
+            const gen = useAsyncAxiosGenerator("/users");
+            await gen.next();
+
+            await expect(gen.next(page)).rejects.toThrow(RangeError);
+            expect(calls).toHaveLength(1);
+        });
+
+        test("with page 1 and a total of 3 at one per page, requests exactly 3 pages", async () => {
+            const { instance, calls } = recordingInstance({ data: [1], total: 3 });
+            setAxiosInstance(instance);
+
+            for await (const _page of useAsyncAxiosGenerator("/users", { pageSize: 1 })) {
+                /* drain */
+            }
+
+            expect(calls.map((c) => (c.config.params as { page: number }).page)).toEqual([1, 2, 3]);
+        });
+    });
 });

@@ -48,14 +48,39 @@ export const onUnauthenticated = (handler: () => unknown): (() => void) => {
     return remove;
 };
 
-// A failing handler must not replace the request's own outcome, or reject unobserved.
+// Set while a handler runs, and until its promise settles.
+let running = false;
+
+/**
+ * Runs the 401 handler. A failing handler must not replace the request's own outcome, or
+ * reject unobserved. While a handler's promise is pending, later 401s don't run it again:
+ * several requests failing at once when a session expires redirect once, and a handler
+ * whose own request (a logout call) gets a 401 doesn't run itself in a loop.
+ */
 const runHandler = (handler: Handler) => {
+    if (running) return;
+    // Set before the call, so a 401 the handler itself causes before it returns (or before
+    // its first await) is ignored too.
+    running = true;
+    let result: unknown;
     try {
-        Promise.resolve(handler()).catch(console.error);
+        result = handler();
     } catch (e: unknown) {
         console.error(e);
     }
+    if (!isThenable(result)) {
+        running = false;
+        return;
+    }
+    Promise.resolve(result)
+        .catch(console.error)
+        .finally(() => {
+            running = false;
+        });
 };
+
+const isThenable = (value: unknown): value is PromiseLike<unknown> =>
+    isRecord(value) && typeof value.then === "function";
 
 /**
  * A failed request's status and error body.

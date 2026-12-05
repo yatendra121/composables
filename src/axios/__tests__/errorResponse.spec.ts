@@ -278,4 +278,76 @@ describe("readErrorResponse", () => {
             expect(second).toHaveBeenCalledTimes(1);
         });
     });
+
+    describe("a 401 handler already running", () => {
+        const fire = () => readErrorResponse(responseError(401, {}));
+
+        test("an async handler runs once for 401s that arrive while it is pending, and again after", async () => {
+            let finish!: () => void;
+            const handler = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+            onUnauthenticated(handler);
+
+            fire();
+            fire();
+            fire();
+            expect(handler).toHaveBeenCalledTimes(1);
+
+            finish();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            fire();
+            expect(handler).toHaveBeenCalledTimes(2);
+            finish();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+
+        test("a handler whose own request gets a 401 doesn't run itself in a loop", async () => {
+            let finish!: () => void;
+            const handler = vi.fn(async () => {
+                // The handler's logout call also gets a 401.
+                fire();
+                await new Promise<void>((resolve) => (finish = resolve));
+            });
+            onUnauthenticated(handler);
+
+            fire();
+
+            expect(handler).toHaveBeenCalledTimes(1);
+            finish();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+
+        test("a rejecting handler is logged and doesn't block the next 401", async () => {
+            const handler = vi.fn(() => Promise.reject(new Error("nope")));
+            onUnauthenticated(handler);
+
+            fire();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            fire();
+
+            expect(handler).toHaveBeenCalledTimes(2);
+            expect(console.error).toHaveBeenCalledWith(expect.objectContaining({ message: "nope" }));
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+
+        test("a synchronous handler that causes a 401 itself doesn't recurse", () => {
+            const handler = vi.fn(() => {
+                fire();
+            });
+            onUnauthenticated(handler);
+
+            fire();
+
+            expect(handler).toHaveBeenCalledTimes(1);
+        });
+
+        test("a synchronous handler runs for every 401", () => {
+            const handler = vi.fn();
+            onUnauthenticated(handler);
+
+            fire();
+            fire();
+
+            expect(handler).toHaveBeenCalledTimes(2);
+        });
+    });
 });
