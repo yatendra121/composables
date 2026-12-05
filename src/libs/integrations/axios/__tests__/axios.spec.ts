@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
 import axios from "axios";
+import { createApp, effectScope, h } from "vue";
 import type { AxiosInstance } from "axios";
 import {
     setAxiosInstance,
@@ -336,6 +337,84 @@ describe("useAxios", () => {
         expect(r.finished).toBe(r.isFinished);
         expect(r.canceled).toBe(r.aborted);
         expect(r.cancel).toBe(r.abort);
+    });
+});
+
+describe("useAxios abortOnUnmount", () => {
+    /** A request that never settles on its own, recording its config. */
+    function pendingInstance() {
+        const calls: RecordedCall[] = [];
+        const fn = vi.fn((url: string, config: RecordedCall["config"]) => {
+            calls.push({ url, config });
+            return new Promise(() => {});
+        });
+        setAxiosInstance(fn as unknown as AxiosInstance);
+        return calls;
+    }
+
+    test("aborts a pending request when its component unmounts", () => {
+        const calls = pendingInstance();
+        let state!: ReturnType<typeof useAxios>;
+        const app = createApp({
+            setup() {
+                state = useAxios("/x");
+                return () => h("div");
+            }
+        });
+        app.mount(document.createElement("div"));
+
+        expect(state.aborted.value).toBe(false);
+        app.unmount();
+
+        expect(state.aborted.value).toBe(true);
+        expect(state.isFinished.value).toBe(true);
+        expect(calls[0].config.signal?.aborted).toBe(true);
+    });
+
+    test("aborts when an effect scope it ran in is stopped", () => {
+        const calls = pendingInstance();
+        const scope = effectScope();
+        const state = scope.run(() => useAxios("/x"))!;
+
+        scope.stop();
+
+        expect(state.aborted.value).toBe(true);
+        expect(calls[0].config.signal?.aborted).toBe(true);
+    });
+
+    test("abortOnUnmount: false keeps the request going", () => {
+        const calls = pendingInstance();
+        const scope = effectScope();
+        const state = scope.run(() => useAxios("/x", {}, { abortOnUnmount: false }))!;
+
+        scope.stop();
+
+        expect(state.aborted.value).toBe(false);
+        expect(calls[0].config.signal?.aborted).toBe(false);
+    });
+
+    test("leaves a request that already finished alone", async () => {
+        const { instance } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+        const scope = effectScope();
+        const state = scope.run(() => useAxios("/x"))!;
+        await flush();
+
+        scope.stop();
+
+        expect(state.aborted.value).toBe(false);
+        expect(state.response.value).toEqual({ ok: true });
+    });
+
+    test("outside a component it neither warns nor aborts", () => {
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const calls = pendingInstance();
+
+        const state = useAxios("/x");
+
+        expect(warn).not.toHaveBeenCalled();
+        expect(state.aborted.value).toBe(false);
+        expect(calls[0].config.signal?.aborted).toBe(false);
     });
 });
 

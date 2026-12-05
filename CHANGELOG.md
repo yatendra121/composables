@@ -12,6 +12,7 @@ Breaking changes
 - objectToQueryString: `null`, `undefined`, `""`, `NaN` and invalid dates are left out, as `objectToFormData` already does, instead of being sent as `key=` (or `key=NaN`). Both helpers now share one walker, so they can't drift apart again
 - useAxios: aborts through an `AbortController` `signal` instead of an axios `CancelToken`, which axios deprecated. A `signal` in the config also aborts the request, and a `cancelToken` in the config is passed on as is. A custom adapter or mock that only listens to `config.cancelToken` no longer sees `abort()`; listen to `config.signal`
 - useAsyncAxios: no longer sends a `cancelToken` nobody could cancel when none is given
+- useAxios: a request still pending when the component (or effect scope) that called `useAxios` unmounts is aborted, so it no longer runs on and writes into refs nobody reads. Pass `{ abortOnUnmount: false }` as the third argument to keep the old behaviour
 
 Deprecations
 

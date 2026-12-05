@@ -1,4 +1,4 @@
-import { ref, shallowRef } from "vue";
+import { getCurrentScope, onScopeDispose, ref, shallowRef } from "vue";
 import axios from "axios";
 import { AxiosPlugin } from "./plugin";
 import useErrorResponse from "./useErrorResponse";
@@ -59,9 +59,19 @@ export interface UseAxiosReturn<T, E> {
     abort: (message?: string) => void;
 }
 
+export interface UseAxiosOptions {
+    /**
+     * Abort the request when the component (or effect scope) that called `useAxios`
+     * unmounts before it finishes. Defaults to `true`. Called outside a component, such
+     * as in an event handler, there is nothing to unmount and this has no effect.
+     */
+    abortOnUnmount?: boolean;
+}
+
 export function useAxios<T = any, E = any>(
     url: string,
-    args: RawAxiosRequestConfig = {}
+    args: RawAxiosRequestConfig = {},
+    options: UseAxiosOptions = {}
 ): UseAxiosReturn<T, E> {
     const instance: AxiosInstance = AxiosPlugin.getInstance();
 
@@ -84,6 +94,12 @@ export function useAxios<T = any, E = any>(
         isLoading.value = false;
         isFinished.value = true;
     };
+
+    // A request whose component is gone has no one to show its result to. abort() does
+    // nothing once the request has finished.
+    if (options.abortOnUnmount !== false && getCurrentScope()) {
+        onScopeDispose(() => abort());
+    }
 
     // Once aborted the state is final: a request that settles anyway (an async
     // interceptor, or an adapter that ignores the signal) must not overwrite it.

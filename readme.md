@@ -187,8 +187,10 @@ Imported from `@qnx/composables/axios`.
 #### useAxios
 
 ```ts
-useAxios<T, E>(url: string, config?: RawAxiosRequestConfig): UseAxiosReturn<T, E>
+useAxios<T, E>(url: string, config?: RawAxiosRequestConfig, options?: { abortOnUnmount?: boolean }): UseAxiosReturn<T, E>
 ```
+
+A request still pending when its component unmounts is aborted. Pass `{ abortOnUnmount: false }` to let it finish, for example a save that should complete after the user navigates away. Called outside a component, such as in an event handler, `useAxios` is never aborted for you.
 
 | Returned Ref / Method | Type              | Description                           |
 | --------------------- | ----------------- | ------------------------------------- |
