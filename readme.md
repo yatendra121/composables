@@ -143,6 +143,8 @@ const props = defineProps<{ id: number }>()
 const { data: user } = useAxios<User>(() => `/users/${props.id}`)
 ```
 
+The refetching stops when the component unmounts. It needs a component (or `effectScope()`) to stop with, so called from an event handler or a plain module, a ref or getter URL is only read when a request is sent.
+
 Destructure the result, as above: refs inside a plain object (`req.isLoading`) are not unwrapped in templates, so `v-if="req.isLoading"` would always be true.
 
 `data` is a shallow ref: each response replaces it, but editing a field inside it doesn't trigger updates. To edit a response, copy it into your own `ref()` or `reactive()`, or assign a new object to `data.value`.
@@ -180,6 +182,23 @@ for await (const page of useAsyncAxiosGenerator<UserPage>('/users', { params: { 
   users.push(...page.data)
 }
 ```
+
+It isn't tied to a component. To stop it when one unmounts, pass a `signal`: the request in flight, or the next one, rejects with axios's `CanceledError`, and a `delay` is cut short:
+
+```ts
+const controller = new AbortController()
+onUnmounted(() => controller.abort())
+
+try {
+  for await (const page of useAsyncAxiosGenerator<UserPage>('/users', { signal: controller.signal })) {
+    users.push(...page.data)
+  }
+} catch (e) {
+  if (!axios.isCancel(e)) throw e
+}
+```
+
+Breaking out of the loop stops it too: no further page is requested.
 
 #### readErrorResponse
 
@@ -291,8 +310,10 @@ A typed `AxiosError<Body>` infers `T`; for anything else, such as the `unknown` 
 #### onUnauthenticated
 
 ```ts
-onUnauthenticated(fn: () => void | Promise<void>): void
+onUnauthenticated(fn: () => void | Promise<void>): () => void
 ```
+
+Returns a function that removes the handler. Called outside a component, it sets the app-wide handler, and a later call replaces it. Called in a component, the handler applies while that component is mounted, over the app-wide one, and is removed when it unmounts.
 
 #### setAxiosInstance / getAxiosInstance
 

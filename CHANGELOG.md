@@ -37,13 +37,15 @@ Bugs
 - useAxios / readErrorResponse: a rejection that is not an `AxiosError` (an interceptor rejecting with a string, `null` or `undefined`) becomes an `Error` carrying that value as `message` and `cause`, instead of a `TypeError`
 - useAsyncAxiosGenerator: a `pageSize` that is not a positive number now rejects with a `RangeError` instead of requesting pages forever
 - useAsyncAxiosGenerator: a non-`Error` rejection is wrapped with the original value as `cause`
+- useAsyncAxiosGenerator: aborting the `signal` cuts a `delay` short instead of waiting it out before the next request is cancelled, and the timer and abort listener are removed after each delay
 - useAxios: requests go through the axios instance set when they are sent, not the one set when `useAxios` ran, so `execute()` after a later `setAxiosInstance()` uses the new instance, as `useAsyncAxios` already did
 - objectToFormData / objectToQueryString: a ref, at the top or nested (`{ name }` with `const name = ref('')`), is read through instead of sending the ref's internals (`name[__v_isRef]=true`, `name[_value]=...`)
 
 Features
 
 - response: re-export `isApiErrorResponse` from `@qnx/client`, plus `getField()` on `ApiResponse` / `ApiSuccessResponse` and `ApiErrorCode` listing the built-in codes
-- useAxios: the URL can be a ref or a getter, such as `` useAxios(() => `/users/${id.value}`) ``. Every request reads its current value, and with `immediate` (the default) the request is sent again when the value changes, cancelling the one in flight, so a late answer for the old URL never replaces the new one. The watcher stops with the component or effect scope
+- useAxios: the URL can be a ref or a getter, such as `` useAxios(() => `/users/${id.value}`) ``. Every request reads its current value, and with `immediate` (the default) the request is sent again when the value changes, cancelling the one in flight, so a late answer for the old URL never replaces the new one. The watcher stops with the component or effect scope. Outside one there is nothing to stop it, so there the URL is only read when a request is sent
+- onUnauthenticated: returns a function that removes the handler. Called in a component (or effect scope), the handler applies while it is mounted, over the app-wide one, and is removed when it unmounts, so it never outlives the router or store it uses. Called outside one it still replaces the app-wide handler
 - useAxios: `execute(config?)` sends the request again (a newer call cancels one still in flight, whose late result is ignored) and resolves with the response body, or `undefined` if it failed. `immediate: false` holds the first request until `execute()` is called
 - axios: `setAxiosInstance({ baseURL })` accepts an axios config and creates the instance, and returns the instance in use, for adding interceptors
 - useAsyncAxiosGenerator: stops after a page with no records (`data` or `data.data` is an empty array), so a list without a total no longer pages forever
