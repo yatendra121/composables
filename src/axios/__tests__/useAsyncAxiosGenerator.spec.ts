@@ -401,6 +401,78 @@ describe("useAsyncAxiosGenerator", () => {
         });
     });
 
+    describe("consumer-visible timing and state", () => {
+        test("creating it sends nothing; the first request goes out on the first next()", async () => {
+            const { instance, calls } = recordingInstance({ data: { total: 25 } });
+            setAxiosInstance(instance);
+
+            const gen = useAsyncAxiosGenerator("/users");
+            await Promise.resolve();
+            expect(calls).toHaveLength(0);
+
+            await gen.next();
+            expect(calls).toHaveLength(1);
+        });
+
+        test("delay holds back each next page until it has passed", async () => {
+            vi.useFakeTimers();
+            try {
+                const { instance, calls } = recordingInstance({ data: { total: 25 } });
+                setAxiosInstance(instance);
+                const gen = useAsyncAxiosGenerator("/users", { delay: 1000 });
+
+                await gen.next();
+                const second = gen.next();
+                await vi.advanceTimersByTimeAsync(999);
+                expect(calls).toHaveLength(1);
+
+                await vi.advanceTimersByTimeAsync(1);
+                await second;
+                expect(calls).toHaveLength(2);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        test("a page that fails ends it: the next next() is done and sends nothing", async () => {
+            let call = 0;
+            const fn = vi.fn(() =>
+                ++call === 2 ? Promise.reject(new Error("boom")) : Promise.resolve({ data: { data: { total: 100 } } })
+            );
+            setAxiosInstance(fn as unknown as AxiosInstance);
+            const gen = useAsyncAxiosGenerator("/users");
+
+            await gen.next();
+            await expect(gen.next()).rejects.toThrow("boom");
+
+            await expect(gen.next()).resolves.toEqual({ done: true, value: undefined });
+            expect(fn).toHaveBeenCalledTimes(2);
+        });
+
+        test("return() stops it early: done, and no further requests", async () => {
+            const { instance, calls } = recordingInstance({ data: { total: 100 } });
+            setAxiosInstance(instance);
+            const gen = useAsyncAxiosGenerator("/users");
+
+            await gen.next();
+            await expect(gen.return()).resolves.toEqual({ done: true, value: undefined });
+            await expect(gen.next()).resolves.toEqual({ done: true, value: undefined });
+
+            expect(calls).toHaveLength(1);
+        });
+
+        test("starting past the total yields that one page and stops", async () => {
+            const { instance, calls } = recordingInstance({ data: [1], total: 25 });
+            setAxiosInstance(instance);
+
+            const pages = [];
+            for await (const page of useAsyncAxiosGenerator("/users", { page: 5 })) pages.push(page);
+
+            expect(pages).toHaveLength(1);
+            expect((calls[0].config.params as { page: number }).page).toBe(5);
+        });
+    });
+
     describe("page validation", () => {
         test.each([0, -1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
             "rejects a starting page of %s before sending anything",

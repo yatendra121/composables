@@ -563,6 +563,45 @@ describe("useAxios immediate and execute()", () => {
         expect(isAborted.value).toBe(true);
     });
 
+    test("before anything is sent, every flag is false and nothing is set", () => {
+        deferredInstance();
+        const state = useAxios("/x", { immediate: false });
+
+        expect(state.isLoading.value).toBe(false);
+        expect(state.isFinished.value).toBe(false);
+        expect(state.isAborted.value).toBe(false);
+        expect(state.data.value).toBeUndefined();
+        expect(state.error.value).toBeUndefined();
+        expect(state.errorData.value).toBeUndefined();
+    });
+
+    test("after abort(), execute() sends again, clears isAborted and keeps the new body", async () => {
+        const requests = deferredInstance();
+        const { execute, abort, isAborted, data } = useAxios("/x", { immediate: false });
+        void execute();
+        abort();
+
+        const second = execute();
+        expect(isAborted.value).toBe(false);
+        requests[1].resolve({ id: 2 });
+
+        await expect(second).resolves.toEqual({ id: 2 });
+        expect(data.value).toEqual({ id: 2 });
+        expect(isAborted.value).toBe(false);
+    });
+
+    test("execute() of an aborted request resolves with undefined", async () => {
+        const requests = deferredInstance();
+        const { execute, abort } = useAxios("/x", { immediate: false });
+        const pending = execute();
+
+        abort();
+        // As axios does once the signal aborts.
+        requests[0].reject(new axios.CanceledError());
+
+        await expect(pending).resolves.toBeUndefined();
+    });
+
     test("unmounting aborts a request execute() sent", () => {
         const requests = deferredInstance();
         const scope = effectScope();

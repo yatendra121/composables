@@ -1,11 +1,15 @@
 import { describe, test, expectTypeOf } from "vitest";
 import axios from "axios";
-import type { AxiosError, RawAxiosRequestConfig } from "axios";
+import { computed, createApp, ref } from "vue";
+import type { AxiosError, AxiosInstance, RawAxiosRequestConfig } from "axios";
 import type { ShallowRef } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
 import {
+    getAxiosInstance,
     onUnauthenticated,
+    provideAxiosInstance,
     readErrorResponse,
+    setAxiosInstance,
     useAsyncAxios,
     useAsyncAxiosGenerator,
     useAxios
@@ -100,6 +104,101 @@ describe("types", () => {
             expectTypeOf(useAsyncAxiosGenerator("/a")).toEqualTypeOf<
                 AsyncGenerator<unknown, void, number | undefined>
             >();
+        }
+    });
+    test("useAxios takes its URL as a string, ref, computed or getter, and nothing else", () => {
+        if (never) {
+            const id = ref(1);
+            useAxios("/users");
+            useAxios(ref("/users"));
+            useAxios(computed(() => `/users/${id.value}`));
+            useAxios(() => `/users/${id.value}`);
+            // @ts-expect-error -- a URL is a string
+            useAxios(1);
+            // @ts-expect-error -- a URL is a string
+            useAxios(ref(1));
+            // @ts-expect-error -- a URL is a string
+            useAxios(() => id.value);
+        }
+    });
+
+    test("useAxios's own options are booleans, and abort takes an optional message", () => {
+        if (never) {
+            useAxios("/a", { immediate: false, abortOnUnmount: false, method: "POST" });
+            // @ts-expect-error -- immediate is a boolean
+            useAxios("/a", { immediate: "no" });
+            // @ts-expect-error -- not an axios option
+            useAxios("/a", { refetch: true });
+            const { abort } = useAxios("/a");
+            abort();
+            abort("leaving");
+            // @ts-expect-error -- the message is a string
+            abort(1);
+        }
+    });
+
+    test("useAxios types data, errorData and execute from its type arguments", () => {
+        if (never) {
+            const user = useAxios<User, { detail: string }>("/user");
+            expectTypeOf(user.data.value).toEqualTypeOf<User | undefined>();
+            expectTypeOf(user.errorData.value).toEqualTypeOf<{ detail: string } | undefined>();
+            expectTypeOf(user.error.value).toEqualTypeOf<Error | undefined>();
+            expectTypeOf(user.execute).returns.resolves.toEqualTypeOf<User | undefined>();
+            expectTypeOf(user.execute).parameter(0).toEqualTypeOf<RequestConfig | undefined>();
+        }
+    });
+
+    test("useAsyncAxios resolves with its type argument", () => {
+        if (never) {
+            expectTypeOf(useAsyncAxios<User>("/user")).toEqualTypeOf<Promise<User>>();
+            // @ts-expect-error -- the URL is a plain string; useAsyncAxios sends once
+            void useAsyncAxios(ref("/user"));
+        }
+    });
+
+    test("the generator yields its page type and takes a page number from next()", async () => {
+        if (never) {
+            const pages = useAsyncAxiosGenerator<{ data: User[] }>("/users", { pageSize: 20, page: 2, delay: 100 });
+            for await (const page of pages) expectTypeOf(page).toEqualTypeOf<{ data: User[] }>();
+            void pages.next(3);
+            void pages.next();
+            // @ts-expect-error -- a page is a number
+            void pages.next("3");
+            // @ts-expect-error -- pageSize is a number
+            useAsyncAxiosGenerator("/users", { pageSize: "20" });
+        }
+    });
+
+    test("the instance setup takes an instance or a config and returns the instance", () => {
+        if (never) {
+            const instance = axios.create();
+            const app = createApp({});
+            expectTypeOf(setAxiosInstance(instance)).toEqualTypeOf<AxiosInstance>();
+            expectTypeOf(setAxiosInstance({ baseURL: "/api" })).toEqualTypeOf<AxiosInstance>();
+            expectTypeOf(provideAxiosInstance(app, { baseURL: "/api" })).toEqualTypeOf<AxiosInstance>();
+            expectTypeOf(provideAxiosInstance(app, instance)).toEqualTypeOf<AxiosInstance>();
+            expectTypeOf(getAxiosInstance()).toEqualTypeOf<AxiosInstance>();
+            // @ts-expect-error -- a base URL alone isn't a config
+            setAxiosInstance("/api");
+            // @ts-expect-error -- the app comes first
+            provideAxiosInstance({ baseURL: "/api" });
+            // @ts-expect-error -- not an axios config option
+            setAxiosInstance({ baseUrl: "/api" });
+        }
+    });
+
+    test("onUnauthenticated's handler takes no arguments", () => {
+        if (never) {
+            // @ts-expect-error -- nothing is passed to the handler
+            onUnauthenticated((status: number) => status);
+        }
+    });
+
+    test("readErrorResponse's status and statusText are always there", () => {
+        if (never) {
+            const { status, statusText } = readErrorResponse({} as unknown);
+            expectTypeOf(status).toEqualTypeOf<number>();
+            expectTypeOf(statusText).toEqualTypeOf<string>();
         }
     });
 });

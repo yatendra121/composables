@@ -302,6 +302,48 @@ describe("refs and reactive objects", () => {
     });
 });
 
+describe("shapes an app sends", () => {
+    test("an array of objects nests each by index", () => {
+        const order = { items: [{ sku: "a", qty: 2 }, { sku: "b", qty: 0 }] };
+
+        expect(objectToQueryString(order)).toBe(
+            "items%5B0%5D%5Bsku%5D=a&items%5B0%5D%5Bqty%5D=2&items%5B1%5D%5Bsku%5D=b&items%5B1%5D%5Bqty%5D=0"
+        );
+        expect([...objectToFormData(order).entries()]).toEqual([
+            ["items[0][sku]", "a"],
+            ["items[0][qty]", "2"],
+            ["items[1][sku]", "b"],
+            ["items[1][qty]", "0"]
+        ]);
+    });
+
+    test("several files upload under indexed keys, keeping their names", () => {
+        const files = [new File(["a"], "a.png"), new File(["b"], "b.png")];
+
+        const fd = objectToFormData({ attachments: files }, "post");
+
+        expect((fd.get("post[attachments][0]") as File).name).toBe("a.png");
+        expect((fd.get("post[attachments][1]") as File).name).toBe("b.png");
+    });
+
+    test("a computed value inside the object is read through", () => {
+        const first = ref("Ann");
+        const form = { name: computed(() => `${first.value} Lee`), active: true };
+
+        expect(objectToQueryString(form)).toBe("name=Ann%20Lee&active=true");
+        first.value = "Bob";
+        expect(objectToFormData(form).get("name")).toBe("Bob Lee");
+    });
+
+    test("a ref's later value is read on each call, not when the ref was passed", () => {
+        const form = ref({ q: "a" });
+
+        expect(objectToQueryString(form)).toBe("q=a");
+        form.value = { q: "b" };
+        expect(objectToQueryString(form)).toBe("q=b");
+    });
+});
+
 describe("unexpected values", () => {
     test("functions and symbols are left out, as JSON.stringify does", () => {
         const obj = { name: "a", onChange: () => 1, method() {}, tag: Symbol("x"), big: 10n };
