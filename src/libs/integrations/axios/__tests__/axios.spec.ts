@@ -429,6 +429,162 @@ describe("useAxios abortOnUnmount", () => {
     });
 });
 
+describe("useAxios immediate and execute()", () => {
+    /** Each request waits until the test settles it. */
+    function deferredInstance() {
+        const requests: Array<{
+            url: string;
+            config: RecordedCall["config"];
+            resolve: (data: unknown) => void;
+            reject: (error: unknown) => void;
+        }> = [];
+        const fn = vi.fn(
+            (url: string, config: RecordedCall["config"]) =>
+                new Promise((resolve, reject) =>
+                    requests.push({ url, config, resolve: (data) => resolve({ data }), reject })
+                )
+        );
+        setAxiosInstance(fn as unknown as AxiosInstance);
+        return requests;
+    }
+
+    test("immediate: false sends nothing until execute()", async () => {
+        const requests = deferredInstance();
+
+        const { execute, isLoading, isFinished, response } = useAxios("/x", {}, { immediate: false });
+
+        expect(requests).toHaveLength(0);
+        expect(isLoading.value).toBe(false);
+        expect(isFinished.value).toBe(false);
+
+        const done = execute();
+        expect(isLoading.value).toBe(true);
+        requests[0].resolve({ id: 1 });
+        await done;
+
+        expect(response.value).toEqual({ id: 1 });
+        expect(isLoading.value).toBe(false);
+        expect(isFinished.value).toBe(true);
+    });
+
+    test("execute() refetches, keeping the old response until the new one arrives", async () => {
+        const requests = deferredInstance();
+        const { execute, response, isFinished } = useAxios("/x");
+        requests[0].resolve("first");
+        await flush();
+
+        const done = execute();
+
+        expect(response.value).toBe("first");
+        expect(isFinished.value).toBe(false);
+        requests[1].resolve("second");
+        await done;
+        expect(response.value).toBe("second");
+    });
+
+    test("execute(config) is shallow-merged over the config useAxios got", async () => {
+        const requests = deferredInstance();
+        const { execute } = useAxios("/x", { method: "POST", headers: { a: "1" } }, { immediate: false });
+
+        void execute({ data: { name: "Jo" } });
+
+        expect(requests[0].config.method).toBe("POST");
+        expect(requests[0].config.headers).toEqual({ a: "1" });
+        expect(requests[0].config.data).toEqual({ name: "Jo" });
+    });
+
+    test("a new execute() cancels the one in flight, whose late result is ignored", async () => {
+        const requests = deferredInstance();
+        const { execute, response, aborted, isLoading } = useAxios("/x");
+
+        void execute();
+
+        expect(requests[0].config.signal?.aborted).toBe(true);
+        expect(aborted.value).toBe(false);
+        expect(isLoading.value).toBe(true);
+
+        requests[0].resolve("stale");
+        await flush();
+        expect(response.value).toBeUndefined();
+        expect(isLoading.value).toBe(true);
+
+        requests[1].resolve("fresh");
+        await flush();
+        expect(response.value).toBe("fresh");
+        expect(isLoading.value).toBe(false);
+    });
+
+    test("a replaced request's failure doesn't set error", async () => {
+        const requests = deferredInstance();
+        const { execute, error, errorResponse } = useAxios("/x");
+        void execute();
+
+        requests[0].reject({ message: "boom", response: { status: 500 } });
+        await flush();
+        await flush();
+
+        expect(error.value).toBeUndefined();
+        expect(errorResponse.value).toBeUndefined();
+    });
+
+    test("execute() clears error and errorResponse from the last request", async () => {
+        const requests = deferredInstance();
+        const { execute, error } = useAxios("/x");
+        requests[0].reject({ message: "boom" });
+        await flush();
+        await flush();
+        expect(error.value?.message).toBe("boom");
+
+        void execute();
+
+        expect(error.value).toBeUndefined();
+    });
+
+    test("its promise resolves, not rejects, when the request fails", async () => {
+        const requests = deferredInstance();
+        const { execute, error } = useAxios("/x", {}, { immediate: false });
+
+        const done = execute();
+        requests[0].reject({ message: "boom" });
+
+        await expect(done).resolves.toBeUndefined();
+        expect(error.value?.message).toBe("boom");
+    });
+
+    test("abort() before anything was sent does nothing", () => {
+        deferredInstance();
+        const { abort, aborted, isFinished } = useAxios("/x", {}, { immediate: false });
+
+        abort();
+
+        expect(aborted.value).toBe(false);
+        expect(isFinished.value).toBe(false);
+    });
+
+    test("abort() aborts the request execute() sent", () => {
+        const requests = deferredInstance();
+        const { execute, abort, aborted } = useAxios("/x", {}, { immediate: false });
+        void execute();
+
+        abort();
+
+        expect(requests[0].config.signal?.aborted).toBe(true);
+        expect(aborted.value).toBe(true);
+    });
+
+    test("unmounting aborts a request execute() sent", () => {
+        const requests = deferredInstance();
+        const scope = effectScope();
+        const state = scope.run(() => useAxios("/x", {}, { immediate: false }))!;
+        void state.execute();
+
+        scope.stop();
+
+        expect(requests[0].config.signal?.aborted).toBe(true);
+        expect(state.aborted.value).toBe(true);
+    });
+});
+
 describe("useAsyncAxios", () => {
     test("resolves with the response body", async () => {
         const { instance } = recordingInstance({ ok: true });

@@ -187,7 +187,16 @@ Imported from `@qnx/composables/axios`.
 #### useAxios
 
 ```ts
-useAxios<T, E>(url: string, config?: RawAxiosRequestConfig, options?: { abortOnUnmount?: boolean }): UseAxiosReturn<T, E>
+useAxios<T, E>(url: string, config?: RawAxiosRequestConfig, options?: { abortOnUnmount?: boolean; immediate?: boolean }): UseAxiosReturn<T, E>
+```
+
+The request is sent right away. Pass `{ immediate: false }` to send it only when you call `execute()`, which also refetches:
+
+```ts
+const { response, execute } = useAxios<User>('/users/7', { method: 'GET' }, { immediate: false })
+
+await execute() // sends the request
+await execute({ params: { fresh: 1 } }) // again, with extra config
 ```
 
 A request still pending when its component unmounts is aborted. Pass `{ abortOnUnmount: false }` to let it finish, for example a save that should complete after the user navigates away. Called outside a component, such as in an event handler, `useAxios` is never aborted for you.
@@ -205,6 +214,7 @@ A request still pending when its component unmounts is aborted. Pass `{ abortOnU
 | `canceled`            | `Ref<boolean>`    | Alias for `aborted`                   |
 | `abort(message?)`     | `Function`        | Aborts the in-flight request through its `AbortSignal` |
 | `cancel(message?)`    | `Function`        | Alias for `abort`                     |
+| `execute(config?)`    | `Function`        | Sends the request (again), cancelling one in flight. `config` is shallow-merged over the original. `response` keeps its value until the new one arrives. Resolves when it settles and never rejects |
 
 #### useAsyncAxios
 

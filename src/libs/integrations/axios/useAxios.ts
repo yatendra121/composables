@@ -58,6 +58,13 @@ export interface UseAxiosReturn<T, E> {
     canceled: Ref<boolean>;
     aborted: Ref<boolean>;
     abort: (message?: string) => void;
+    /**
+     * Sends the request (again). `config` is shallow-merged over the config `useAxios`
+     * got. A request still in flight is cancelled first, `error` and `errorResponse` are
+     * cleared, and `response` keeps its value until the new one arrives. Resolves once the
+     * request settles; never rejects, as failures land in `error` / `errorResponse`.
+     */
+    execute: (config?: RawAxiosRequestConfig) => Promise<void>;
 }
 
 export interface UseAxiosOptions {
@@ -67,6 +74,11 @@ export interface UseAxiosOptions {
      * as in an event handler, there is nothing to unmount and this has no effect.
      */
     abortOnUnmount?: boolean;
+    /**
+     * Send the request as soon as `useAxios` is called. Defaults to `true`. With `false`,
+     * nothing is sent until `execute()` is called.
+     */
+    immediate?: boolean;
 }
 
 /**
@@ -83,22 +95,68 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
 
     const response = ref<T>();
     const isFinished = ref(false);
-    const isLoading = ref(true);
+    const isLoading = ref(false);
     const aborted = ref(false);
     const errorResponse = shallowRef<E>();
     const error = shallowRef<Error>();
 
-    // `abort()` goes through this controller's signal. A `signal` in the config aborts it
-    // too; a `cancelToken` in the config is passed on as is, and axios honours both.
-    const controller = new AbortController();
-    const unlinkCallerSignal = followSignal(controller, args.signal);
-    const abort = (message?: string) => {
-        if (isFinished.value || !isLoading.value) return;
+    // The controller of the latest request. `abort()` goes through its signal. A `signal`
+    // in the config aborts it too; a `cancelToken` in the config is passed on as is, and
+    // axios honours both.
+    let current: AbortController | undefined;
 
-        controller.abort(message);
+    const abort = (message?: string) => {
+        if (!current || isFinished.value || !isLoading.value) return;
+
+        current.abort(message);
         aborted.value = true;
         isLoading.value = false;
         isFinished.value = true;
+    };
+
+    const execute = (config: RawAxiosRequestConfig = {}): Promise<void> => {
+        // A newer request replaces one still in flight, without marking it aborted.
+        if (isLoading.value) current?.abort();
+
+        const controller = new AbortController();
+        current = controller;
+        const merged = { ...args, ...config };
+        const unlinkCallerSignal = followSignal(controller, merged.signal);
+
+        aborted.value = false;
+        isLoading.value = true;
+        isFinished.value = false;
+        errorResponse.value = undefined;
+        error.value = undefined;
+
+        // Only the latest request, while not aborted, may write state: one that settles
+        // anyway (an async interceptor, or an adapter that ignores the signal) or that a
+        // newer request replaced must not overwrite it.
+        const isCurrent = () => current === controller && !controller.signal.aborted;
+
+        return instance<T>(url, { ...merged, signal: controller.signal })
+            .then((res) => {
+                if (isCurrent()) response.value = res.data;
+            })
+            .catch(async (e: unknown) => {
+                if (!isCurrent() || axios.isCancel(e)) return;
+                const { getErrorResponse } = useErrorResponse();
+                try {
+                    const { eResponse } = await getErrorResponse<E>(e);
+                    if (isCurrent()) errorResponse.value = eResponse.value;
+                } catch (unhandled: unknown) {
+                    // getErrorResponse throws when there is no response or no error body to
+                    // keep. Nothing awaits this chain, so rethrowing would be an unhandled
+                    // rejection.
+                    if (isCurrent()) error.value = unhandled as Error;
+                }
+            })
+            .finally(() => {
+                unlinkCallerSignal();
+                if (current !== controller) return;
+                isLoading.value = false;
+                isFinished.value = true;
+            });
     };
 
     // A request whose component is gone has no one to show its result to. abort() does
@@ -107,30 +165,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
         onScopeDispose(() => abort());
     }
 
-    // Once aborted the state is final: a request that settles anyway (an async
-    // interceptor, or an adapter that ignores the signal) must not overwrite it.
-    instance<T>(url, { ...args, signal: controller.signal })
-        .then((res) => {
-            if (aborted.value) return;
-            response.value = res.data;
-        })
-        .catch(async (e: unknown) => {
-            if (aborted.value || axios.isCancel(e)) return;
-            const { getErrorResponse } = useErrorResponse();
-            try {
-                const { eResponse } = await getErrorResponse<E>(e);
-                errorResponse.value = eResponse.value;
-            } catch (unhandled: unknown) {
-                // getErrorResponse throws when there is no response or no error body to
-                // keep. Nothing awaits this chain, so rethrowing would be an unhandled rejection.
-                error.value = unhandled as Error;
-            }
-        })
-        .finally(() => {
-            unlinkCallerSignal();
-            isLoading.value = false;
-            isFinished.value = true;
-        });
+    if (options.immediate !== false) void execute();
 
     return {
         response,
@@ -143,7 +178,8 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
         cancel: abort,
         canceled: aborted,
         aborted,
-        abort
+        abort,
+        execute
     };
 }
 
