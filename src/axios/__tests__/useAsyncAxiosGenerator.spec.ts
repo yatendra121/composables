@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import type { AxiosInstance } from "axios";
+import axios from "axios";
+import type { AxiosInstance, InternalAxiosRequestConfig } from "axios";
 import { setAxiosInstance, onUnauthenticated, useAsyncAxiosGenerator } from "../";
 import { quietConsole, recordingInstance, rejectingInstance } from "./helpers";
 import type { RecordedCall } from "./helpers";
@@ -316,5 +317,63 @@ describe("useAsyncAxiosGenerator", () => {
 
         expect(pages).toHaveLength(1);
         expect(sent(calls[0])).toBe("/users?page_size=10&page=1");
+    });
+
+    describe("lifecycle", () => {
+        test("an abort during the delay ends it at once, and axios rejects the next page", async () => {
+            vi.useFakeTimers();
+            try {
+                const adapter = vi.fn(async (config: InternalAxiosRequestConfig) => ({
+                    data: { data: [1], total: 100 },
+                    status: 200,
+                    statusText: "OK",
+                    headers: {},
+                    config
+                }));
+                setAxiosInstance(axios.create({ adapter }));
+                const controller = new AbortController();
+                const gen = useAsyncAxiosGenerator("/users", { delay: 60_000, signal: controller.signal });
+
+                await gen.next();
+                const second = gen.next();
+                controller.abort();
+                const outcome = await second.catch((e: unknown) => e);
+
+                expect(axios.isCancel(outcome)).toBe(true);
+                expect(adapter).toHaveBeenCalledTimes(1);
+                expect(vi.getTimerCount()).toBe(0);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
+
+        test("removes its abort listener after every delay, so a long-lived signal doesn't collect them", async () => {
+            const controller = new AbortController();
+            const add = vi.spyOn(controller.signal, "addEventListener");
+            const remove = vi.spyOn(controller.signal, "removeEventListener");
+
+            for await (const _page of useAsyncAxiosGenerator("/users", { delay: 1, signal: controller.signal })) {
+                /* 3 pages, 2 delays */
+            }
+
+            expect(add).toHaveBeenCalledTimes(2);
+            expect(remove).toHaveBeenCalledTimes(2);
+            expect(remove.mock.calls.map((c) => c[1])).toEqual(add.mock.calls.map((c) => c[1]));
+        });
+
+        test("breaking out of the loop sends no more requests and leaves no timer", async () => {
+            vi.useFakeTimers();
+            try {
+                const { instance, calls } = recordingInstance({ data: { total: 100 } });
+                setAxiosInstance(instance);
+
+                for await (const _page of useAsyncAxiosGenerator("/users", { delay: 60_000 })) break;
+
+                expect(calls).toHaveLength(1);
+                expect(vi.getTimerCount()).toBe(0);
+            } finally {
+                vi.useRealTimers();
+            }
+        });
     });
 });

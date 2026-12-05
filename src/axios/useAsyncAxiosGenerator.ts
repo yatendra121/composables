@@ -1,6 +1,6 @@
 import { useAsyncAxios } from "./useAsyncAxios";
 
-import type { RawAxiosRequestConfig } from "axios";
+import type { GenericAbortSignal, RawAxiosRequestConfig } from "axios";
 
 /** The axios request config, plus the paging options. */
 export interface UseAsyncAxiosGeneratorOptions<T> extends RawAxiosRequestConfig {
@@ -13,7 +13,7 @@ export interface UseAsyncAxiosGeneratorOptions<T> extends RawAxiosRequestConfig 
     pageSize?: number;
     /** 1-based page to start from. Defaults to 1. */
     page?: number;
-    /** Delay in milliseconds between page requests. */
+    /** Delay in milliseconds between page requests. Cut short when `signal` aborts. */
     delay?: number;
     /**
      * Extracts the total record count from a page response so the generator
@@ -39,10 +39,30 @@ const isEmptyPage = (response: unknown): boolean => {
 };
 
 /**
+ * Waits `ms`, or less if `signal` aborts first. Either way the timer and the listener are
+ * removed, so a long-lived signal doesn't collect one listener per page.
+ */
+const sleep = (ms: number, signal?: GenericAbortSignal | null): Promise<void> =>
+    new Promise((resolve) => {
+        if (signal?.aborted) return resolve();
+        const done = () => {
+            clearTimeout(timer);
+            signal?.removeEventListener?.("abort", done);
+            resolve();
+        };
+        const timer = setTimeout(done, ms);
+        signal?.addEventListener?.("abort", done, { once: true });
+    });
+
+/**
  * Async generator that walks a paginated endpoint page by page. Yields each
  * page response and accepts the next page number via `.next(page)`. Stops after a
  * page once the cumulative fetched count reaches the reported total, or the page
  * has no records.
+ *
+ * It isn't tied to a component: to stop it when one unmounts, pass a `signal` and abort it
+ * in `onUnmounted`. The request in flight, or the next one after `delay`, then rejects
+ * with axios's `CanceledError`.
  *
  * @typeParam T - Shape of a single page response body.
  */
@@ -85,7 +105,8 @@ export async function* useAsyncAxiosGenerator<T = unknown>(
 
         const nextPage = yield response;
 
-        if (!dataFinished && delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
+        // An aborted signal cuts the delay short; axios then rejects the next request.
+        if (!dataFinished && delay > 0) await sleep(delay, config.signal);
 
         page = nextPage ?? page + 1;
     }
