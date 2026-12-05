@@ -12,14 +12,16 @@
     - [objectToQueryString](#objecttoquerystring)
     - [Response helpers](#response-helpers)
   - [Axios Integration](#axios-integration)
+    - [setAxiosInstance](#setaxiosinstance)
     - [useAxios](#useaxios)
     - [useAsyncAxios](#useasyncaxios)
     - [useAsyncAxiosGenerator](#useasyncaxiosgenerator)
-    - [useErrorResponse](#useerrorresponse)
+    - [readErrorResponse](#readerrorresponse)
     - [setHandleUnauthenticated](#sethandleunauthenticated)
 - [API Reference](#-api-reference)
   - [Core Utilities](#core-utilities-1)
   - [Axios Composables](#axios-composables)
+- [Upgrading from 0.8](#-upgrading-from-08)
 - [Contributing](#-contributing)
 - [License](#-license)
 
@@ -28,7 +30,7 @@
 | Feature                    | Description                                                    |
 | -------------------------- | -------------------------------------------------------------- |
 | 📦 Form Utilities          | Convert objects to `FormData` or query strings with ease       |
-| ⚡ Reactive Requests       | `useAxios` returns reactive refs for response, loading, cancel |
+| ⚡ Reactive Requests       | `useAxios` returns reactive refs for response, loading, abort  |
 | 🔄 Async Support           | `useAsyncAxios` for promise-based request handling             |
 | 📄 Paginated Generator     | `useAsyncAxiosGenerator` for cursor/page-based data fetching   |
 | 🚫 Built-in Error Handling | Reads `@qnx/response` error bodies and handles 401 for you     |
@@ -119,7 +121,7 @@ setAxiosInstance(axios.create({ baseURL: '/api' }))
 
 #### useAxios
 
-Returns reactive refs for `response`, `loading`, and cancel controls. The request fires immediately on call.
+Returns reactive refs for the response, its loading state and errors, plus `abort()` and `execute()`. The request is sent right away.
 
 ```ts
 import { useAxios } from '@qnx/composables/axios'
@@ -152,19 +154,18 @@ const generator = useAsyncAxiosGenerator('/users', { method: 'GET' }, {
 const { value } = await generator.next()
 ```
 
-#### useErrorResponse
+#### readErrorResponse
 
-Processes an `AxiosError` and returns structured reactive refs for status, statusText, and the error response body.
+Reads a failed request's status and error body. `useAxios` uses it for `errorResponse`; call it yourself after `useAsyncAxios`.
 
 ```ts
-import { useErrorResponse } from '@qnx/composables/axios'
-
-const { getErrorResponse } = useErrorResponse()
+import { readErrorResponse, useAsyncAxios } from '@qnx/composables/axios'
 
 try {
-  await useAsyncAxios('/users', { method: 'GET' })
+  await useAsyncAxios('/users', { method: 'POST', data })
 } catch (e) {
-  const { status, eResponse } = await getErrorResponse(e)
+  const { status, data: body } = readErrorResponse(e) // throws again if there is no error body
+  form.setErrors(body?.errors ?? {})
 }
 ```
 
@@ -218,22 +219,18 @@ A request still pending when its component unmounts is aborted. Pass `{ abortOnU
 | `errorResponse`       | `Ref<E>`          | Error body: a `@qnx/response` error of any status, or any 400/422 body. `E` defaults to `ApiErrorResponseValue` |
 | `error`               | `Ref<Error>`      | Any other failure (no response, or a 5xx/403/404 body that isn't an API error), with the axios error as `cause` |
 | `isLoading`           | `Ref<boolean>`    | `true` while the request is in flight |
-| `isFinished`          | `Ref<boolean>`    | `true` once the request completes     |
-| `loading`             | `Ref<boolean>`    | Alias for `isLoading`                 |
-| `finished`            | `Ref<boolean>`    | Alias for `isFinished`                |
-| `aborted`             | `Ref<boolean>`    | `true` if the request was aborted     |
-| `canceled`            | `Ref<boolean>`    | Alias for `aborted`                   |
+| `isFinished`          | `Ref<boolean>`    | `true` once the request completes or is aborted |
+| `isAborted`           | `Ref<boolean>`    | `true` if the request was aborted     |
 | `abort(message?)`     | `Function`        | Aborts the in-flight request through its `AbortSignal` |
-| `cancel(message?)`    | `Function`        | Alias for `abort`                     |
 | `execute(config?)`    | `Function`        | Sends the request (again), cancelling one in flight. `config` is shallow-merged over the original. `response` keeps its value until the new one arrives. Resolves when it settles and never rejects |
 
 #### useAsyncAxios
 
 ```ts
-useAsyncAxios<T>(url: string, config?: RawAxiosRequestConfig, option?: { cancelToken?: CancelTokenSource }): Promise<T>
+useAsyncAxios<T>(url: string, config?: RawAxiosRequestConfig): Promise<T>
 ```
 
-Pass an `AbortController`'s `signal` in `config` to cancel the request. A `cancelToken` in `config` still works, and so does `option.cancelToken`, which is deprecated.
+Resolves with the response body and rejects with axios's error. `config` reaches axios as is: pass an `AbortController`'s `signal` in it to cancel the request.
 
 #### useAsyncAxiosGenerator
 
@@ -241,23 +238,23 @@ Pass an `AbortController`'s `signal` in `config` to cancel the request. A `cance
 useAsyncAxiosGenerator<T>(url, config?, { queryParams?, pageSize?, page?, delay?, getTotalCount? }): AsyncGenerator<T>
 ```
 
-`pageSize` (or `page_size`) defaults to 10 and is sent as the `page_size` query param. It must be a positive number; anything else rejects with a `RangeError` on the first `.next()`.
+`pageSize` defaults to 10 and is sent as the `page_size` query param. It must be a positive number; anything else rejects with a `RangeError` on the first `.next()`.
 
 It stops after the page that reaches the total (`getTotalCount` reads `response.total`, then `response.data.total`, by default), or after a page with no records (`response.data` or `response.data.data` is an empty array). For any other response shape without a total it doesn't stop on its own, so stop iterating yourself.
 
-#### useErrorResponse
+#### readErrorResponse
 
 ```ts
-getErrorResponse<T>(error: AxiosError<T> | unknown): Promise<{ status, statusText, eResponse: Ref<T | undefined> }>
+readErrorResponse<T>(error: AxiosError<T> | unknown): { status: number; statusText: string; data: T | undefined }
 ```
 
-Decides by status and body:
+A typed `AxiosError<Body>` infers `T`; for anything else, such as the `unknown` of a `catch`, `T` defaults to `ApiErrorResponseValue`. It decides by status and body:
 
 | Response | Behavior |
 | -------- | -------- |
-| 401 | Calls the handler set by `setHandleUnauthenticated`; `eResponse` stays empty |
-| A `@qnx/response` error body (has a string `errorCode`), any other status | Populates `eResponse`, so 403, 404, 409 and 429 messages and field errors are readable |
-| 400 or 422 with any other body | Populates `eResponse`, for APIs that don't send an `errorCode` |
+| 401 | Calls the handler set by `setHandleUnauthenticated`; `data` is `undefined` |
+| A `@qnx/response` error body (has a string `errorCode`), any other status | `data` is the body, so 403, 404, 409 and 429 messages and field errors are readable |
+| 400 or 422 with any other body | `data` is the body, for APIs that don't send an `errorCode` |
 | Anything else, or no response | Throws an `Error` with the axios error as `cause` |
 
 #### setHandleUnauthenticated
@@ -273,7 +270,26 @@ setAxiosInstance(instance: AxiosInstance): void
 getAxiosInstance(): AxiosInstance
 ```
 
-Sets and returns the instance the composables use; it starts as `axios.create()`. `AxiosPlugin.setInstance` and `AxiosPlugin.getInstance` are the same two functions.
+Sets and returns the instance the composables use; it starts as `axios.create()`.
+
+## ⬆️ Upgrading from 0.8
+
+| 0.8 | 1.0 |
+| --- | --- |
+| `AxiosPlugin.setInstance(i)` / `AxiosPlugin.getInstance()` | `setAxiosInstance(i)` / `getAxiosInstance()` |
+| `useAxios`: `loading`, `finished` | `isLoading`, `isFinished` |
+| `useAxios`: `aborted`, `canceled` | `isAborted` |
+| `useAxios`: `cancel()` | `abort()` |
+| `useAxios`: `errorResponse` typed `any` | `ApiErrorResponseValue`; pass your own as `useAxios<T, MyError>()` |
+| `useAxios` / `useAsyncAxios` cancel through a `CancelToken` | Through an `AbortSignal`. A mock adapter must listen to `config.signal` |
+| `useAsyncAxios(url, config, { cancelToken })` | `useAsyncAxios(url, { ...config, signal })` |
+| `cancelToken` export | `axios.CancelToken`, or better an `AbortController` |
+| `const { eResponse } = await useErrorResponse().getErrorResponse(e)` | `const { data } = readErrorResponse(e)`; `status` and `statusText` are plain values |
+| `useAsyncAxiosGenerator(url, config, { page_size })` | `{ pageSize }` |
+| `AsyncAxiosGeneratorOptions` type | `UseAsyncAxiosGeneratorOptions` |
+| Error bodies only for 400 and 422 | Also for any status whose body is a `@qnx/response` error, such as 404 or 409 |
+
+`@qnx/client` 1.0 changes the re-exported response classes too: see its [upgrade notes](https://github.com/yatendra121/qnx/tree/main/packages/client#%EF%B8%8F-upgrading-from-0x).
 
 ## 🤝 Contributing
 
