@@ -1,4 +1,5 @@
 import { shallowRef } from "vue";
+import { isApiErrorResponse } from "@qnx/client";
 import type { AxiosError } from "axios";
 
 const isPromise = (value: unknown): value is Promise<unknown> =>
@@ -35,10 +36,13 @@ export default function useErrorResponse() {
             status.value = r.status;
             statusText.value = r.statusText;
 
-            if ([400, 422].includes(r.status)) {
-                errorResponse.value = r.data;
-            } else if (r.status === 401) {
+            if (r.status === 401) {
                 executeFunction(unauthenticationError);
+            } else if ([400, 422].includes(r.status) || isApiErrorResponse(r.data)) {
+                // A @qnx/response error body (it always has an `errorCode`) carries a message
+                // and field errors at any status, such as a 409 or 404. 400 and 422 keep
+                // their body whatever its shape, for APIs that don't send an `errorCode`.
+                errorResponse.value = r.data;
             } else {
                 throw new Error(message, { cause: response });
             }

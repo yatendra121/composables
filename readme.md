@@ -10,6 +10,7 @@
   - [Core Utilities](#core-utilities)
     - [objectToFormData](#objecttoformdata)
     - [objectToQueryString](#objecttoquerystring)
+    - [Response helpers](#response-helpers)
   - [Axios Integration](#axios-integration)
     - [useAxios](#useaxios)
     - [useAsyncAxios](#useasyncaxios)
@@ -30,7 +31,7 @@
 | ⚡ Reactive Requests       | `useAxios` returns reactive refs for response, loading, cancel |
 | 🔄 Async Support           | `useAsyncAxios` for promise-based request handling             |
 | 📄 Paginated Generator     | `useAsyncAxiosGenerator` for cursor/page-based data fetching   |
-| 🚫 Built-in Error Handling | Automatically handles 400/401/422 responses                    |
+| 🚫 Built-in Error Handling | Reads `@qnx/response` error bodies and handles 401 for you     |
 | 🧠 TypeScript-First        | Fully typed API with excellent IntelliSense support            |
 
 ## 📦 Installation
@@ -89,6 +90,16 @@ const queryString = objectToQueryString({
   address: 'bar'
 })
 // => "name=foo&address=bar"
+```
+
+#### Response helpers
+
+Everything [`@qnx/client`](https://github.com/yatendra121/qnx/tree/main/packages/client) 1.0 exports is re-exported: `ApiResponse`, `ApiSuccessResponse`, `ApiErrorResponse`, `isApiErrorResponse` and the body types.
+
+```ts
+import { ApiErrorResponse, isApiErrorResponse } from '@qnx/composables'
+
+if (isApiErrorResponse(body)) form.setErrors(new ApiErrorResponse(body).getErrors())
 ```
 
 ### Axios Integration
@@ -180,8 +191,8 @@ useAxios<T, E>(url: string, config?: RawAxiosRequestConfig): UseAxiosReturn<T, E
 | Returned Ref / Method | Type              | Description                           |
 | --------------------- | ----------------- | ------------------------------------- |
 | `response`            | `Ref<T>`          | Reactive response data                |
-| `errorResponse`       | `Ref<E>`          | Error body of a 400 or 422 response   |
-| `error`               | `Ref<Error>`      | Any other failure, with the axios error as `cause` |
+| `errorResponse`       | `Ref<E>`          | Error body: a `@qnx/response` error of any status, or any 400/422 body |
+| `error`               | `Ref<Error>`      | Any other failure (no response, or a 5xx/403/404 body that isn't an API error), with the axios error as `cause` |
 | `isLoading`           | `Ref<boolean>`    | `true` while the request is in flight |
 | `isFinished`          | `Ref<boolean>`    | `true` once the request completes     |
 | `loading`             | `Ref<boolean>`    | Alias for `isLoading`                 |
@@ -203,7 +214,7 @@ useAsyncAxios<T>(url: string, config?: RawAxiosRequestConfig, option?: { cancelT
 useAsyncAxiosGenerator<T>(url, config?, { queryParams?, page_size, page?, delay?, getTotalCount? }): AsyncGenerator<T>
 ```
 
-`page_size` must be a positive number; anything else rejects with a `RangeError` on the first `.next()`. Without a total (see `getTotalCount`, which reads `response.data.total` by default) the generator never stops on its own, so stop iterating yourself.
+`page_size` must be a positive number; anything else rejects with a `RangeError` on the first `.next()`. Without a total (see `getTotalCount`, which reads `response.total`, then `response.data.total`, by default) the generator never stops on its own, so stop iterating yourself.
 
 #### useErrorResponse
 
@@ -211,13 +222,14 @@ useAsyncAxiosGenerator<T>(url, config?, { queryParams?, page_size, page?, delay?
 getErrorResponse<T>(error: AxiosError<T>): Promise<{ status, statusText, eResponse: Ref<T> }>
 ```
 
-Handles status codes automatically:
+Decides by status and body:
 
-| Status Code | Behavior                                    |
-| ----------- | ------------------------------------------- |
-| 400, 422    | Populates `eResponse` with the error body   |
-| 401         | Calls the handler set by `setHandleUnauthenticated` |
-| Other       | Throws an `Error` with the axios error as `cause` |
+| Response | Behavior |
+| -------- | -------- |
+| 401 | Calls the handler set by `setHandleUnauthenticated`; `eResponse` stays empty |
+| A `@qnx/response` error body (has a string `errorCode`), any other status | Populates `eResponse`, so 403, 404, 409 and 429 messages and field errors are readable |
+| 400 or 422 with any other body | Populates `eResponse`, for APIs that don't send an `errorCode` |
+| Anything else, or no response | Throws an `Error` with the axios error as `cause` |
 
 #### setHandleUnauthenticated
 

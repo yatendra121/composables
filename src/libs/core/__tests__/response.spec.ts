@@ -1,4 +1,4 @@
-import { ApiResponse, ApiSuccessResponse, ApiErrorResponse } from "../response";
+import { ApiResponse, ApiSuccessResponse, ApiErrorResponse, isApiErrorResponse } from "../response";
 import { describe, expect, it } from "vitest";
 
 describe("ApiResponse", () => {
@@ -8,7 +8,7 @@ describe("ApiResponse", () => {
         expect(apiResponse.getData()).toBeUndefined();
         expect(apiResponse.getErrorCode()).toBeUndefined();
         expect(apiResponse.getError()).toBeUndefined();
-        expect(apiResponse.getErrors()).toBeUndefined();
+        expect(apiResponse.getErrors()).toEqual({});
         expect(apiResponse.getMessage()).toBeUndefined();
     });
 
@@ -57,9 +57,9 @@ describe("ApiResponse", () => {
         expect(apiResponse.getError()).toBeUndefined();
     });
 
-    it("getErrors method returns undefined when errors is not defined", () => {
+    it("getErrors method returns {} when errors is not defined", () => {
         const apiResponse = new ApiResponse();
-        expect(apiResponse.getErrors()).toBeUndefined();
+        expect(apiResponse.getErrors()).toEqual({});
     });
 
     it("getMessage method returns undefined when message is not defined", () => {
@@ -72,7 +72,7 @@ describe("ApiResponse", () => {
         expect(apiResponse.getData()).toBeUndefined();
         expect(apiResponse.getErrorCode()).toBeUndefined();
         expect(apiResponse.getError()).toBeUndefined();
-        expect(apiResponse.getErrors()).toBeUndefined();
+        expect(apiResponse.getErrors()).toEqual({});
         expect(apiResponse.getMessage()).toBeUndefined();
     });
 });
@@ -119,6 +119,7 @@ describe("ApiErrorResponse", () => {
     describe("getError", () => {
         it("returns the error message when it exists", () => {
             const response = {
+                errorCode: "bad_request",
                 error: "Something went wrong",
                 errors: {}
             };
@@ -131,6 +132,7 @@ describe("ApiErrorResponse", () => {
 
         it("returns undefined when the error message does not exist", () => {
             const response = {
+                errorCode: "bad_request",
                 errors: {}
             };
             const apiErrorResponse = new ApiErrorResponse(response);
@@ -144,6 +146,7 @@ describe("ApiErrorResponse", () => {
     describe("getErrors", () => {
         it("returns the error messages when they exist", () => {
             const response = {
+                errorCode: "validation_failed",
                 error: "Something went wrong",
                 errors: {
                     email: ["Email is required", "Email format is invalid"]
@@ -158,15 +161,16 @@ describe("ApiErrorResponse", () => {
             });
         });
 
-        it("returns undefined when the error messages do not exist", () => {
+        it("returns {} when the error messages do not exist", () => {
             const response = {
+                errorCode: "bad_request",
                 error: "Something went wrong"
             };
             const apiErrorResponse = new ApiErrorResponse(response);
 
             const result = apiErrorResponse.getErrors();
 
-            expect(result).toBeUndefined();
+            expect(result).toEqual({});
         });
     });
 
@@ -184,16 +188,27 @@ describe("ApiErrorResponse", () => {
             expect(result).toEqual("400");
         });
 
-        it("returns undefined when the error code does not exist", () => {
-            const response = {
-                error: "Something went wrong",
-                errors: {}
-            };
-            const apiErrorResponse = new ApiErrorResponse(response);
+        it("returns undefined from ApiResponse when the error code does not exist", () => {
+            const apiResponse = new ApiResponse({ error: "Something went wrong" });
 
-            const result = apiErrorResponse.getErrorCode();
-
-            expect(result).toBeUndefined();
+            expect(apiResponse.getErrorCode()).toBeUndefined();
         });
+    });
+});
+
+describe("isApiErrorResponse", () => {
+    it("is true only for a body with a string errorCode", () => {
+        expect(isApiErrorResponse({ errorCode: "not_found", error: "No such user." })).toBe(true);
+        expect(isApiErrorResponse({ data: 1, message: "ok" })).toBe(false);
+        expect(isApiErrorResponse({ errorCode: 404 })).toBe(false);
+        expect(isApiErrorResponse("<html></html>")).toBe(false);
+        expect(isApiErrorResponse(null)).toBe(false);
+    });
+});
+
+describe("ApiSuccessResponse.getField", () => {
+    it("reads a field the server added, such as a total", () => {
+        const page = new ApiSuccessResponse<number[], { total: number }>({ data: [1], total: 41 });
+        expect(page.getField("total")).toBe(41);
     });
 });

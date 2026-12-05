@@ -10,7 +10,7 @@ import type { AxiosError, AxiosInstance, CancelTokenSource, RawAxiosRequestConfi
 export interface UseAxiosReturn<T, E> {
     response: Ref<T | undefined>;
     errorResponse: Ref<E | undefined>;
-    /** Set when the request failed in a way `errorResponse` can't carry (5xx, 403, network). */
+    /** Set when the request failed in a way `errorResponse` can't carry: no response, or a non-API body. */
     error: Ref<Error | undefined>;
     finished: Ref<boolean>;
     loading: Ref<boolean>;
@@ -109,13 +109,16 @@ export interface AsyncAxiosGeneratorOptions<T> {
     delay?: number;
     /**
      * Extracts the total record count from a page response so the generator
-     * knows when to stop. Defaults to reading `response.data.total`.
+     * knows when to stop. Defaults to reading `response.total` (a field the server
+     * added with `setAdditional`, as in `@qnx/response` 1.0), then `response.data.total`.
      */
     getTotalCount?: (response: T) => number | undefined;
 }
 
-const defaultGetTotalCount = <T>(response: T): number | undefined =>
-    (response as { data?: { total?: number } } | undefined)?.data?.total;
+const defaultGetTotalCount = <T>(response: T): number | undefined => {
+    const body = response as { total?: number; data?: { total?: number } } | null | undefined;
+    return body?.total ?? body?.data?.total;
+};
 
 /**
  * Async generator that walks a paginated endpoint page by page. Yields each

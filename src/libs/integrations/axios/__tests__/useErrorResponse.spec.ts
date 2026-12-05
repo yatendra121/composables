@@ -119,6 +119,42 @@ describe("useErrorResponse", () => {
         expect(second).toHaveBeenCalledTimes(1);
     });
 
+    test.each([403, 404, 409, 429, 500])(
+        "captures a @qnx/response error body (it has an errorCode) for status %i",
+        async (code) => {
+            const { getErrorResponse } = useErrorResponse();
+            const body = { errorCode: "conflict", error: "Email is taken.", errors: {} };
+
+            const { status, eResponse } = await getErrorResponse(responseError(code, body));
+
+            expect(status.value).toBe(code);
+            expect(eResponse.value).toEqual(body);
+        }
+    );
+
+    test("a 401 with an error body calls the handler and leaves the body empty", async () => {
+        const handler = vi.fn();
+        setHandleUnauthenticated(handler);
+        const { getErrorResponse } = useErrorResponse();
+
+        const { eResponse } = await getErrorResponse(
+            responseError(401, { errorCode: "unauthenticated", message: "Unauthenticated" })
+        );
+
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(eResponse.value).toBeUndefined();
+    });
+
+    test.each([
+        ["an HTML page", "<html>Bad Gateway</html>"],
+        ["a body without errorCode", { message: "x" }],
+        ["a non-string errorCode", { errorCode: 502 }]
+    ])("throws for a 502 with %s", async (_label, body) => {
+        const { getErrorResponse } = useErrorResponse();
+
+        await expect(getErrorResponse(responseError(502, body, "boom"))).rejects.toThrow("boom");
+    });
+
     test.each([403, 404, 405, 500])(
         "throws with the error message for unhandled status %i",
         async (status) => {

@@ -83,7 +83,7 @@
         }
     },
     "dependencies": {
-        "@qnx/client": "^0.8.10"
+        "@qnx/client": "^1.0.0-beta.2"
     },
     "devDependencies": {
         "@microsoft/api-extractor": "^7.60.1",

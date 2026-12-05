@@ -130,6 +130,20 @@ describe("useAxios", () => {
         expect(isFinished.value).toBe(true);
     });
 
+    test("exposes a @qnx/response error body of any status via `errorResponse`", async () => {
+        const body = { errorCode: "conflict", error: "Email is taken.", errors: { email: ["Email is taken."] } };
+        setAxiosInstance(
+            rejectingInstance({ message: "Conflict", response: { status: 409, data: body } })
+        );
+
+        const { error, errorResponse } = useAxios("/x");
+        await flush();
+        await flush();
+
+        expect(errorResponse.value).toEqual(body);
+        expect(error.value).toBeUndefined();
+    });
+
     test.each([
         ["a 500", { message: "boom", response: { status: 500 } }],
         ["a network failure", { message: "boom" }]
@@ -414,6 +428,17 @@ describe("useAsyncAxiosGenerator", () => {
 
         expect(calls[0].url).toBe("/users?page_size=10&page=1");
         expect(calls[1].url).toBe("/users?page_size=10&page=5");
+    });
+
+    test("reads a top-level total, as @qnx/response 1.0 sends it", async () => {
+        const { instance, calls } = recordingInstance({ data: [], total: 25 });
+        setAxiosInstance(instance);
+
+        let pages = 0;
+        for await (const _page of useAsyncAxiosGenerator("/users", {}, { page_size: 10 })) pages++;
+
+        expect(pages).toBe(3);
+        expect(calls).toHaveLength(3);
     });
 
     test("supports a custom getTotalCount extractor", async () => {

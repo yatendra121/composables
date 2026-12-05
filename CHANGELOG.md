@@ -1,5 +1,21 @@
 ## Unreleased
 
+Breaking changes
+
+- deps: upgrade `@qnx/client` to `^1.0.0-beta.2`. Its types and classes are re-exported, so its breaking changes apply here too:
+  - `getErrors()` returns `{}` instead of `undefined` when there are no field errors
+  - `ApiErrorResponseValue` requires `errorCode` and no longer requires `errors` or `error`
+  - `ApiSuccessResponse.getMessage()` and `ApiErrorResponse.getError()` are typed `string | undefined`
+  - `T` defaults to `unknown` instead of `any` on `ApiResponse` and `ApiResponseValue`
+  - `ApiErrors` is renamed `ApiResponseErrors`; `ApiMessage`, `ApiError`, `ApiResponseInterface`, `ApiSuccessResponseInterface` and `ApiErrorResponseInterface` are removed
+- useErrorResponse / useAxios: a `@qnx/response` error body (one with a string `errorCode`) now fills `eResponse` / `errorResponse` at any status other than 401, such as 403, 404, 409, 429 or 500, instead of throwing / setting `error`. 400 and 422 still fill it whatever the body
+
+Features
+
+- response: re-export `isApiErrorResponse` from `@qnx/client`, plus `getField()` on `ApiResponse` / `ApiSuccessResponse` and `ApiErrorCode` listing the built-in codes
+- useAsyncAxiosGenerator: the default `getTotalCount` reads a top-level `total` (as `@qnx/response` 1.0 sends it with `setAdditional`) before `data.total`; before, such a list was requested forever
+
+
 Bugs
 
 - useAxios: once `abort()` runs, a response or failure that still arrives (an async interceptor, or an adapter that ignores the cancel token) no longer overwrites `response`, `error` or `errorResponse`

@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@qnx/client':
-        specifier: ^0.8.10
-        version: 0.8.10
+        specifier: ^1.0.0-beta.2
+        version: 1.0.0-beta.2
     devDependencies:
       '@microsoft/api-extractor':
         specifier: ^7.60.1
@@ -165,8 +165,8 @@ packages:
   '@oxc-project/types@0.156.0':
     resolution: {integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==}
 
-  '@qnx/client@0.8.10':
-    resolution: {integrity: sha512-Hy/o3iAuAvyl2/6nczWLkBYhdmotBO6RjmqdomLpbiQyFP91MbkULxtNJcausndjoLc6KXc8744i82PG431prg==}
+  '@qnx/client@1.0.0-beta.2':
+    resolution: {integrity: sha512-N6rPOaV193JNKcctUhrwAAfV+6MgCO1RSo3ZK9slbWADQ1XzhwNK3jpSMRd5parSHhR5JQ1NoAdUV5GMtijfwg==}
 
   '@rolldown/binding-android-arm-eabi@1.2.16':
     resolution: {integrity: sha512-ia3DwAs0OsMGS7+IConptSiyk9pEXkOx/AbJ2n/lAGxH3QkWQus1t8d7gnAT38FCU2sQu8lUbeR6AiZFv4JxaA==}
@@ -1367,7 +1367,7 @@ snapshots:
 
   '@oxc-project/types@0.156.0': {}
 
-  '@qnx/client@0.8.10': {}
+  '@qnx/client@1.0.0-beta.2': {}
 
   '@rolldown/binding-android-arm-eabi@1.2.16':
     optional: true
