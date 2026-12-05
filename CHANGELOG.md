@@ -58,6 +58,12 @@ Bugs
 - useAxios: requests go through the axios instance set when they are sent, not the one set when `useAxios` ran, so `execute()` after a later `setAxiosInstance()` uses the new instance, as `useAsyncAxios` already did
 - objectToFormData / objectToQueryString: a ref, at the top or nested (`{ name }` with `const name = ref('')`), is read through instead of sending the ref's internals (`name[__v_isRef]=true`, `name[_value]=...`)
 - `@qnx/composables` (the form and response helpers) no longer needs `vue` installed, as its optional peer dependency promises; only `@qnx/composables/axios` imports it
+- types: `require()` gets declarations of its own (`.d.cts`). The package is `"type": "module"`, so TypeScript read the one `.d.ts` as ESM, and a CommonJS project with `"module": "node16"` failed with TS1479 on `import ... from '@qnx/composables'`
+- build: `main` points at the CommonJS build, for tools that read `main` and `require()` it
+- build: importing `@qnx/composables/axios` creates no axios instance; the default one is created on first use. An app that imports only `readErrorResponse` no longer bundles axios
+- build: `@qnx/client` is re-exported by name instead of with `export *`, so a bundler that keeps it external can still drop the parts an app doesn't import
+- build: the published code isn't minified, so stack traces in an app show real names; the app's own build minifies it
+- package: `CHANGELOG.md` is published with the package
 - package: `@qnx/composables/package.json` is exported, for tools that read a package's manifest
 
 Features

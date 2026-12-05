@@ -1,4 +1,5 @@
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
+import axios from "axios";
 import * as root from "../";
 import * as axiosEntry from "../axios";
 
@@ -34,6 +35,21 @@ describe("public exports", () => {
         for (const [name, value] of Object.entries({ ...root, ...axiosEntry })) {
             if (name === "axiosInstanceKey") expect(typeof value).toBe("symbol");
             else expect(typeof value, name).toBe("function");
+        }
+    });
+
+    test("importing the axios entry does nothing, so a bundler can drop what an app doesn't use", async () => {
+        vi.resetModules();
+        const create = vi.spyOn(axios, "create");
+        try {
+            const { getAxiosInstance } = await import("../axios");
+            expect(create).not.toHaveBeenCalled();
+
+            // The default instance is made on first use instead.
+            expect(getAxiosInstance()).toBe(getAxiosInstance());
+            expect(create).toHaveBeenCalledTimes(1);
+        } finally {
+            create.mockRestore();
         }
     });
 });

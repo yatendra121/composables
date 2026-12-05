@@ -3,8 +3,12 @@ import { hasInjectionContext, inject } from "vue";
 import type { AxiosInstance, CreateAxiosDefaults } from "axios";
 import type { App, InjectionKey } from "vue";
 
-/** The instance used where no app or component has provided one. */
-let globalInstance: AxiosInstance = axios.create();
+/**
+ * The instance used where no app or component has provided one. Created on first use, not
+ * at import, so an app that imports only `readErrorResponse` doesn't bundle axios.
+ */
+let globalInstance: AxiosInstance | undefined;
+const defaultInstance = (): AxiosInstance => (globalInstance ??= axios.create());
 
 /**
  * The key an axios instance is provided under. `provideAxiosInstance` provides it to a whole
@@ -26,7 +30,7 @@ const injectedInstance = (): AxiosInstance | undefined =>
  * component when called where `inject()` works (in `setup`, a lifecycle hook, or
  * `app.runWithContext()`), otherwise the global one from `setAxiosInstance`.
  */
-export const getAxiosInstance = (): AxiosInstance => injectedInstance() ?? globalInstance;
+export const getAxiosInstance = (): AxiosInstance => injectedInstance() ?? defaultInstance();
 
 /**
  * Captures the provided instance now, while `inject()` works, for a request sent later,
@@ -35,7 +39,7 @@ export const getAxiosInstance = (): AxiosInstance => injectedInstance() ?? globa
  */
 export const captureAxiosInstance = (): (() => AxiosInstance) => {
     const injected = injectedInstance();
-    return () => injected ?? globalInstance;
+    return () => injected ?? defaultInstance();
 };
 
 /**

@@ -68,6 +68,16 @@ npm install axios vue
 
 The form helpers and response helpers in `@qnx/composables` need neither, so they also work in an app without Vue. Vue 3.3 through 3.6 is supported, including components in Vue 3.6's Vapor mode.
 
+#### Imports
+
+There are two entry points: `@qnx/composables` for the form and response helpers, and `@qnx/composables/axios` for the composables. Import what you use by name, and your bundler leaves out the rest:
+
+```ts
+import { useAxios } from '@qnx/composables/axios'
+```
+
+Both work with `import` (ES modules) and `require()` (CommonJS), with type declarations for each.
+
 ## 💡 Usage
 
 ### Core Utilities
