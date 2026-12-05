@@ -1,0 +1,9 @@
+{
+    // Type-checks the specs and vite.config.ts, which run in Node. Kept apart from
+    // tsconfig.json, which builds the library, so library code can't reach for Node APIs.
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "types": ["vitest/globals", "node"]
+    },
+    "include": ["src/**/*.ts", "vite.config.ts"]
+}
