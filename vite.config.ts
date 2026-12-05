@@ -31,7 +31,7 @@ export default defineConfig({
             formats: ["es", "cjs"]
         },
         rolldownOptions: {
-            external: ["axios", "vue", "@qnx/composables"]
+            external: ["axios", "vue", "@qnx/client", "@qnx/composables"]
         }
     },
     test: {

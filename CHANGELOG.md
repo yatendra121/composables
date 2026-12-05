@@ -14,6 +14,8 @@ Bugs
 
 - useAxios / useAsyncAxios: a `cancelToken` passed in the request config is no longer replaced by the library's own, so cancelling it cancels the request. `abort()` and `option.cancelToken` keep working next to it
 
+- build: `@qnx/client` is imported instead of copied into `dist`. The copy did not match the types, which already pointed at the real package, and an app that also installed `@qnx/client` got a second set of classes, so `instanceof ApiResponse` could fail
+
 Features
 
 - response: re-export `isApiErrorResponse` from `@qnx/client`, plus `getField()` on `ApiResponse` / `ApiSuccessResponse` and `ApiErrorCode` listing the built-in codes
