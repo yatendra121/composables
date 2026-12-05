@@ -1,7 +1,7 @@
 import { getCurrentScope, onScopeDispose, ref, shallowRef } from "vue";
 import axios from "axios";
 import { getAxiosInstance } from "./instance";
-import { readErrorResponse } from "./useErrorResponse";
+import { readErrorResponse } from "./errorResponse";
 
 import type { Ref } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";

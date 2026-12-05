@@ -1,0 +1,207 @@
+import { describe, test, expect, expectTypeOf, vi, beforeEach, afterEach } from "vitest";
+import type { ApiErrorResponseValue } from "@qnx/client";
+import type { AxiosError } from "axios";
+import { readErrorResponse, setHandleUnauthenticated } from "../errorResponse";
+
+/** Build a minimal AxiosError carrying a server response. */
+function responseError<T>(status: number, data: T, message = "request failed"): AxiosError<T> {
+    return {
+        message,
+        response: { status, statusText: `status-${status}`, data }
+    } as unknown as AxiosError<T>;
+}
+
+/** Build a minimal AxiosError with no server response (network failure). */
+function networkError(message = "Network Error"): AxiosError {
+    return { message, response: undefined } as unknown as AxiosError;
+}
+
+describe("readErrorResponse", () => {
+    beforeEach(() => {
+        // Silence the handler/diagnostic logging and reset to a no-op handler so
+        // tests don't leak state through the module-level handler.
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        setHandleUnauthenticated(() => {});
+    });
+
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    test("captures the body and status for a 400 response", () => {
+        const body = { errors: { email: ["required"] } };
+
+        const { status, statusText, data } = readErrorResponse(
+            responseError(400, body)
+        );
+
+        expect(status).toBe(400);
+        expect(statusText).toBe("status-400");
+        expect(data).toEqual(body);
+    });
+
+    test("captures the body for a 422 response", () => {
+        const body = { message: "Unprocessable" };
+
+        const { status, data } = readErrorResponse(responseError(422, body));
+
+        expect(status).toBe(422);
+        expect(data).toEqual(body);
+    });
+
+    test("invokes the unauthenticated handler on 401 and leaves the body empty", () => {
+        const handler = vi.fn();
+        setHandleUnauthenticated(handler);
+
+        const { status, data } = readErrorResponse(responseError(401, { x: 1 }));
+
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(status).toBe(401);
+        expect(data).toBeUndefined();
+    });
+
+    test("supports an async unauthenticated handler on 401", () => {
+        const handler = vi.fn(async () => {});
+        setHandleUnauthenticated(handler);
+
+        readErrorResponse(responseError(401, {}));
+
+        expect(handler).toHaveBeenCalledTimes(1);
+    });
+
+    test("a rejecting async handler is logged, not left unhandled", async () => {
+        const failure = new Error("redirect failed");
+        const errorSpy = vi.spyOn(console, "error");
+        setHandleUnauthenticated(() => Promise.reject(failure));
+
+        const { status } = readErrorResponse(responseError(401, {}));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+
+        expect(status).toBe(401);
+        expect(errorSpy).toHaveBeenCalledWith(failure);
+    });
+
+    test("a throwing handler doesn't replace the 401 result", () => {
+        const errorSpy = vi.spyOn(console, "error");
+        setHandleUnauthenticated(() => {
+            throw new Error("boom");
+        });
+
+        const { status } = readErrorResponse(responseError(401, {}));
+
+        expect(status).toBe(401);
+        expect(errorSpy).toHaveBeenCalled();
+    });
+
+    test("keeps the original axios error as the cause of a thrown error", () => {
+        const original = responseError(500, { message: "x" }, "boom");
+
+        expect(() => readErrorResponse(original)).toThrow(expect.objectContaining({ cause: original }));
+    });
+
+    test("replacing the handler means only the latest one runs", () => {
+        const first = vi.fn();
+        const second = vi.fn();
+        setHandleUnauthenticated(first);
+        setHandleUnauthenticated(second);
+
+        readErrorResponse(responseError(401, {}));
+
+        expect(first).not.toHaveBeenCalled();
+        expect(second).toHaveBeenCalledTimes(1);
+    });
+
+    test.each([403, 404, 409, 429, 500])(
+        "captures a @qnx/response error body (it has an errorCode) for status %i",
+        (code) => {
+            const body = { errorCode: "conflict", error: "Email is taken.", errors: {} };
+
+            const { status, data } = readErrorResponse(responseError(code, body));
+
+            expect(status).toBe(code);
+            expect(data).toEqual(body);
+        }
+    );
+
+    test("a 401 with an error body calls the handler and leaves the body empty", () => {
+        const handler = vi.fn();
+        setHandleUnauthenticated(handler);
+
+        const { data } = readErrorResponse(
+            responseError(401, { errorCode: "unauthenticated", message: "Unauthenticated" })
+        );
+
+        expect(handler).toHaveBeenCalledTimes(1);
+        expect(data).toBeUndefined();
+    });
+
+    test.each([
+        ["an HTML page", "<html>Bad Gateway</html>"],
+        ["a body without errorCode", { message: "x" }],
+        ["a non-string errorCode", { errorCode: 502 }]
+    ])("throws for a 502 with %s", (_label, body) => {
+        expect(() => readErrorResponse(responseError(502, body, "boom"))).toThrow("boom");
+    });
+
+    test.each([403, 404, 405, 500])(
+        "throws with the error message for unhandled status %i",
+        (status) => {
+            expect(() => readErrorResponse(responseError(status, {}, "boom"))).toThrow("boom");
+        }
+    );
+
+    test.each([
+        ["undefined", undefined, "undefined"],
+        ["null", null, "null"],
+        ["a string", "nope", "nope"]
+    ])("throws a normal Error when rejected with %s", (_label, value, message) => {
+        let thrown: unknown;
+        try {
+            readErrorResponse(value);
+        } catch (e) {
+            thrown = e;
+        }
+
+        expect(thrown).toBeInstanceOf(Error);
+        expect(thrown).not.toBeInstanceOf(TypeError);
+        expect(thrown).toMatchObject({ message });
+        expect((thrown as Error).cause).toBe(value);
+    });
+
+    test("accepts the unknown value of a catch clause, typed by an explicit T", () => {
+        const body = { errorCode: "conflict", error: "Taken." };
+        let caught: unknown;
+        try {
+            throw responseError(409, body);
+        } catch (e) {
+            caught = e;
+        }
+
+        const { data } = readErrorResponse<typeof body>(caught);
+
+        expectTypeOf(data).toEqualTypeOf<typeof body | undefined>();
+        expect(data).toEqual(body);
+    });
+
+    test("types the body of an unknown error as a @qnx/response error by default", () => {
+        const caught: unknown = responseError(409, { errorCode: "conflict" });
+
+        expectTypeOf(readErrorResponse(caught).data).toEqualTypeOf<
+            ApiErrorResponseValue | undefined
+        >();
+    });
+
+    test("still infers the body type from a typed AxiosError", () => {
+        const { data } = readErrorResponse(responseError(400, { errors: { a: ["x"] } }));
+
+        expectTypeOf(data).toEqualTypeOf<{ errors: { a: string[] } } | undefined>();
+    });
+
+    test("throws and logs when there is no response (network error)", () => {
+        const errorSpy = vi.spyOn(console, "error");
+
+        expect(() => readErrorResponse(networkError("offline"))).toThrow("offline");
+        expect(errorSpy).toHaveBeenCalled();
+    });
+});
