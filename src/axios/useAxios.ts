@@ -1,7 +1,7 @@
 import { getCurrentScope, onScopeDispose, ref, shallowRef } from "vue";
 import axios from "axios";
 import { getAxiosInstance } from "./plugin";
-import useErrorResponse from "./useErrorResponse";
+import { readErrorResponse } from "./useErrorResponse";
 
 import type { Ref } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
@@ -118,17 +118,14 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
             .then((res) => {
                 if (isCurrent()) response.value = res.data;
             })
-            .catch(async (e: unknown) => {
+            .catch((e: unknown) => {
                 if (!isCurrent() || axios.isCancel(e)) return;
-                const { getErrorResponse } = useErrorResponse();
                 try {
-                    const { eResponse } = await getErrorResponse<E>(e);
-                    if (isCurrent()) errorResponse.value = eResponse.value;
+                    errorResponse.value = readErrorResponse<E>(e).data;
                 } catch (unhandled: unknown) {
-                    // getErrorResponse throws when there is no response or no error body to
-                    // keep. Nothing awaits this chain, so rethrowing would be an unhandled
-                    // rejection.
-                    if (isCurrent()) error.value = unhandled as Error;
+                    // Thrown when there is no response or no error body to keep. Nothing awaits
+                    // this chain, so rethrowing would be an unhandled rejection.
+                    error.value = unhandled as Error;
                 }
             })
             .finally(() => {

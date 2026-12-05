@@ -1,6 +1,6 @@
 import { describe, test, expect, expectTypeOf, vi, beforeEach, afterEach } from "vitest";
 import type { AxiosError } from "axios";
-import useErrorResponse, { setHandleUnauthenticated } from "../useErrorResponse";
+import { setHandleUnauthenticated, useErrorResponse } from "../useErrorResponse";
 
 /** Build a minimal AxiosError carrying a server response. */
 function responseError<T>(status: number, data: T, message = "request failed"): AxiosError<T> {
