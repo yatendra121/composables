@@ -2,6 +2,11 @@ import { describe, test, expect, vi, beforeEach } from "vitest";
 import type { AxiosInstance } from "axios";
 import { setAxiosInstance, onUnauthenticated, useAsyncAxiosGenerator } from "../";
 import { quietConsole, recordingInstance, rejectingInstance } from "./helpers";
+import type { RecordedCall } from "./helpers";
+
+/** The URL a call would request: its url, plus its params as a query string. */
+const sent = ({ url, config }: RecordedCall) =>
+    `${url}?${new URLSearchParams(config.params as Record<string, string>)}`;
 
 quietConsole();
 
@@ -39,7 +44,7 @@ describe("useAsyncAxiosGenerator", () => {
             /* drain */
         }
 
-        expect(calls.map((c) => c.url)).toEqual([
+        expect(calls.map(sent)).toEqual([
             "/users?page_size=10&search=abc&page=1",
             "/users?page_size=10&search=abc&page=2",
             "/users?page_size=10&search=abc&page=3"
@@ -56,20 +61,17 @@ describe("useAsyncAxiosGenerator", () => {
         );
         await gen.next();
 
-        expect(calls[0].url).toBe("/users?page_size=50&page=1");
+        expect(sent(calls[0])).toBe("/users?page_size=50&page=1");
     });
 
-    test("appends to a url that already has a query string", async () => {
+    test("sends params through axios, so they are encoded as in useAxios and useAsyncAxios", async () => {
         const { instance, calls } = recordingInstance({ data: { total: 1 } });
         setAxiosInstance(instance);
 
-        const gen = useAsyncAxiosGenerator(
-            "/users?active=1",
-            { method: "GET", pageSize: 10 }
-        );
-        await gen.next();
+        await useAsyncAxiosGenerator("/users?active=1", { params: { filter: { status: 1 } } }).next();
 
-        expect(calls[0].url).toBe("/users?active=1&page_size=10&page=1");
+        expect(calls[0].url).toBe("/users?active=1");
+        expect(calls[0].config.params).toEqual({ page_size: 10, filter: { status: 1 }, page: 1 });
     });
 
     test("does not wait out the delay after the last page", async () => {
@@ -121,7 +123,7 @@ describe("useAsyncAxiosGenerator", () => {
         expect(first.done).toBe(false);
         expect(second.done).toBe(true);
         expect(calls).toHaveLength(1);
-        expect(calls[0].url).toBe("/users?page_size=10&page=3");
+        expect(sent(calls[0])).toBe("/users?page_size=10&page=3");
     });
 
     test("lets the consumer drive the next page via .next(page)", async () => {
@@ -136,8 +138,8 @@ describe("useAsyncAxiosGenerator", () => {
         await gen.next(); // fetch page 1
         await gen.next(5); // consumer jumps to page 5
 
-        expect(calls[0].url).toBe("/users?page_size=10&page=1");
-        expect(calls[1].url).toBe("/users?page_size=10&page=5");
+        expect(sent(calls[0])).toBe("/users?page_size=10&page=1");
+        expect(sent(calls[1])).toBe("/users?page_size=10&page=5");
     });
 
     test("reads a top-level total, as @qnx/response 1.0 sends it", async () => {
@@ -154,9 +156,9 @@ describe("useAsyncAxiosGenerator", () => {
     /** Answers page N with `pages[N - 1]`, and an empty list after the last one. */
     function pagedInstance(pages: unknown[]) {
         const calls: string[] = [];
-        const fn = vi.fn((url: string) => {
-            calls.push(url);
-            const page = Number(new URL(url, "http://x").searchParams.get("page"));
+        const fn = vi.fn((url: string, config: RecordedCall["config"]) => {
+            calls.push(sent({ url, config }));
+            const page = Number((config.params as { page: number }).page);
             return Promise.resolve({ data: pages[page - 1] ?? { data: [] } });
         });
         setAxiosInstance(fn as unknown as AxiosInstance);
@@ -286,7 +288,7 @@ describe("useAsyncAxiosGenerator", () => {
         }
     );
 
-    test("sends the axios config, but keeps the paging options and params out of it", async () => {
+    test("sends the axios config with params, but keeps the paging options out of it", async () => {
         const { instance, calls } = recordingInstance({ data: { total: 1 } });
         setAxiosInstance(instance);
 
@@ -299,8 +301,10 @@ describe("useAsyncAxiosGenerator", () => {
             getTotalCount: () => 1
         }).next();
 
-        expect(calls[0].url).toBe("/users?page_size=5&q=a&page=2");
-        expect(calls[0].config).toEqual({ headers: { a: "1" } });
+        expect(calls[0].config).toEqual({
+            headers: { a: "1" },
+            params: { page_size: 5, q: "a", page: 2 }
+        });
     });
 
     test("the request config is optional", async () => {
@@ -311,6 +315,6 @@ describe("useAsyncAxiosGenerator", () => {
         for await (const page of useAsyncAxiosGenerator("/users")) pages.push(page);
 
         expect(pages).toHaveLength(1);
-        expect(calls[0].url).toBe("/users?page_size=10&page=1");
+        expect(sent(calls[0])).toBe("/users?page_size=10&page=1");
     });
 });

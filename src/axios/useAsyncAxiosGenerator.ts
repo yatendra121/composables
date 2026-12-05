@@ -1,14 +1,10 @@
 import { useAsyncAxios } from "./useAsyncAxios";
-import { objectToQueryString } from "../form";
 
 import type { RawAxiosRequestConfig } from "axios";
 
 /** The axios request config, plus the paging options. */
 export interface UseAsyncAxiosGeneratorOptions<T> extends RawAxiosRequestConfig {
-    /**
-     * Query params added to every page request, next to `page` and `page_size`. Encoded
-     * like `objectToQueryString` (`filter[status]=1`, `ids[0]=3`). Not mutated.
-     */
+    /** Query params sent with every page, next to `page` and `page_size`. Not mutated. */
     params?: Record<string, unknown>;
     /**
      * Records per page, a positive number. Defaults to 10. Sent as the `page_size` query
@@ -24,12 +20,12 @@ export interface UseAsyncAxiosGeneratorOptions<T> extends RawAxiosRequestConfig 
      * knows when to stop. Defaults to reading `response.total` (a field the server
      * added with `setAdditional`, as in `@qnx/response` 1.0), then `response.data.total`.
      */
-    getTotalCount?: (response: T) => number | undefined;
+    getTotalCount?: (body: T) => number | undefined;
 }
 
-const defaultGetTotalCount = <T>(response: T): number | undefined => {
-    const body = response as { total?: number; data?: { total?: number } } | null | undefined;
-    return body?.total ?? body?.data?.total;
+const defaultGetTotalCount = <T>(body: T): number | undefined => {
+    const page = body as { total?: number; data?: { total?: number } } | null | undefined;
+    return page?.total ?? page?.data?.total;
 };
 
 /**
@@ -69,17 +65,14 @@ export async function* useAsyncAxiosGenerator<T = unknown>(
     }
     let page = firstPage;
     let dataFinished = false;
-    const separator = url.includes("?") ? "&" : "?";
 
     while (!dataFinished) {
-        const query = { page_size: pageSize, ...params, page };
-
         let response: T;
         try {
-            response = await useAsyncAxios<T>(
-                `${url}${separator}${objectToQueryString(query)}`,
-                config
-            );
+            response = await useAsyncAxios<T>(url, {
+                ...config,
+                params: { page_size: pageSize, ...params, page }
+            });
         } catch (e: unknown) {
             throw e instanceof Error ? e : new Error(String(e), { cause: e });
         }
