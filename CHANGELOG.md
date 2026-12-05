@@ -51,6 +51,8 @@ Bugs
 - objectToFormData / objectToQueryString: an object that contains itself throws a `TypeError` naming the key instead of overflowing the stack
 - objectToFormData / objectToQueryString: `null` or `undefined`, such as a form that hasn't loaded, gives an empty result instead of throwing
 - useAsyncAxiosGenerator: a `page` or `.next(page)` that isn't a whole number from 1 (0, a negative, a fraction, `NaN`) rejects with a `RangeError`. Page 0 used to request one page too many, and `NaN` never stopped on the total
+- useAxios: while Vue renders on the server, the request isn't sent: the render didn't wait for it, so its body was thrown away, and with a relative `baseURL` it failed and logged an error on every page. It renders the loading state, as the client's first render does, so hydration matches, and the client sends it. `execute()` and `useAsyncAxios` still send on the server
+- onUnauthenticated: in a component rendered on the server it does nothing; the server never unmounts components, so each page rendered added a handler that was never removed
 - useAsyncAxiosGenerator: aborting the `signal` cuts a `delay` short instead of waiting it out before the next request is cancelled, and the timer and abort listener are removed after each delay
 - useAxios: requests go through the axios instance set when they are sent, not the one set when `useAxios` ran, so `execute()` after a later `setAxiosInstance()` uses the new instance, as `useAsyncAxios` already did
 - objectToFormData / objectToQueryString: a ref, at the top or nested (`{ name }` with `const name = ref('')`), is read through instead of sending the ref's internals (`name[__v_isRef]=true`, `name[_value]=...`)

@@ -18,6 +18,7 @@
     - [useAsyncAxiosGenerator](#useasyncaxiosgenerator)
     - [readErrorResponse](#readerrorresponse)
     - [onUnauthenticated](#onunauthenticated)
+- [Server-side rendering and other environments](#-server-side-rendering-and-other-environments)
 - [API Reference](#-api-reference)
   - [Core Utilities](#core-utilities-1)
   - [Axios Composables](#axios-composables)
@@ -230,6 +231,19 @@ onUnauthenticated(() => {
   router.push('/login')
 })
 ```
+
+## 🖥️ Server-side rendering and other environments
+
+The composables use no `window`, `document` or storage. They need `setTimeout` and `AbortController`, and `objectToFormData` needs a global `FormData`: browsers, Node 18+, Deno, Bun and edge workers all have them.
+
+While Vue renders on the server (`renderToString` or a stream):
+
+- **`useAxios` doesn't send its request.** The render doesn't wait for it, so its body would be thrown away, and a relative `baseURL` such as `/api` fails on the server. It renders the loading state (`isLoading` is `true`), which is what the client renders first, so hydration matches, and the client then sends the request. A request you send yourself, with `execute()` or `useAsyncAxios` (as in `onServerPrefetch`), is still sent.
+- **No state is carried from server to client.** If the server renders data that `useAxios` fetched, the client's first render shows the loading state and hydration won't match. To render fetched data on the server, use your framework's tools for it, such as Nuxt's `useFetch` or `useAsyncData`, or Pinia state transfer.
+- **`onUnauthenticated` in a component does nothing.** The server never unmounts components, so the handler would never be removed and each page rendered would add one.
+- **`setAxiosInstance` and an app-wide `onUnauthenticated` are shared by every request the server handles.** Call them once at startup. Don't set a per-request instance, such as one that forwards the visitor's cookies: concurrent requests would use each other's.
+
+Outside a server render, as in a Node script or a test, `useAxios` sends its request as usual.
 
 ## 📘 API Reference
 
