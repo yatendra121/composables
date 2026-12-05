@@ -13,7 +13,7 @@ import type { RequestConfig } from "./useAsyncAxios";
  * Aborts `target` when `from` aborts, so a `signal` the caller passes keeps working next
  * to the library's own. Returns a function that removes the listener, so a long-lived
  * caller signal doesn't keep one for every finished request. (`AbortSignal.any` would do
- * this, but needs Node 20.3.)
+ * this, but only takes a real `AbortSignal`, and Safari has it only from 17.4.)
  */
 const followSignal = (target: AbortController, from?: GenericAbortSignal): (() => void) => {
     if (!from) return () => {};

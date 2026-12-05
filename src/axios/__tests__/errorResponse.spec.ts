@@ -211,11 +211,12 @@ describe("readErrorResponse", () => {
         expect(statusText).toBe("");
     });
 
-    test("throws and logs when there is no response (network error)", () => {
+    test("throws, without logging, when there is no response (network error)", () => {
         const errorSpy = vi.spyOn(console, "error");
 
         expect(() => readErrorResponse(networkError("offline"))).toThrow("offline");
-        expect(errorSpy).toHaveBeenCalled();
+        // The caller gets the error; logging it too would print every offline request twice.
+        expect(errorSpy).not.toHaveBeenCalled();
     });
 
     describe("onUnauthenticated lifecycle", () => {

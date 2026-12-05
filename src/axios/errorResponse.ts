@@ -145,8 +145,8 @@ export function readErrorResponse<T>(e: unknown): ErrorResponse<T> {
     const response = isRecord(e) && isRecord(e.response) ? e.response : undefined;
     const status = response?.status;
 
+    // Thrown, not logged: the caller gets it, and useAxios keeps it in `error`.
     if (!response || typeof status !== "number") {
-        console.error("API Error (No response):", message);
         throw new Error(message, { cause: e });
     }
 

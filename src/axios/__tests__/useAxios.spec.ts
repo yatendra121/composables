@@ -181,6 +181,7 @@ describe("useAxios", () => {
         expect(error.value?.cause).toBe(failure);
         expect(errorData.value).toBeUndefined();
         expect(isFinished.value).toBe(true);
+        expect(console.error).not.toHaveBeenCalled();
     });
 
     test("a response that settles after abort() does not overwrite the aborted state", async () => {
@@ -891,7 +892,6 @@ describe("useAxios edge cases", () => {
 
         await expect(state.execute()).resolves.toBeUndefined();
         expect(state.error.value?.message).toBe("sync boom");
-        // Not logged as an API error: no request was sent.
         expect(console.error).not.toHaveBeenCalled();
         expect(state.isLoading.value).toBe(false);
         expect(state.isFinished.value).toBe(true);
