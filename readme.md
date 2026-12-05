@@ -640,6 +640,20 @@ provide(axiosInstanceKey, axios.create({ baseURL: '/admin-api' }))
 
 A provided instance is found where `inject()` works: in `setup`, a lifecycle hook, or `app.runWithContext()`. `useAxios` and `useAsyncAxiosGenerator` find it when they are called and keep it, so a later `execute()` from a click handler uses it too. `useAsyncAxios` looks when it is called, so in an async `setup` call it before the first `await`.
 
+A click handler, a watcher or a `.then()` callback is not such a place: `useAsyncAxios` called there uses the app-wide instance, even in an app that provided its own. This matters most in reusable components, which can't know whether the app provides one. Get the instance in `setup` and send later requests through it:
+
+```ts
+// in setup
+const api = getAxiosInstance() // the provided instance, otherwise the app-wide one
+
+const save = async (form: Form) => {
+  const { data } = await api.post<User>('/users', form) // from a click handler
+  return data
+}
+```
+
+Or use `useAxios(url, { immediate: false })` in `setup` and call `execute()` from the handler.
+
 `getAxiosInstance()` returns the instance the composables would use where you call it: the provided one, otherwise the app-wide one. Use it when you call axios yourself and want the same base URL and interceptors as the composables.
 
 ## 📦 Form helpers
