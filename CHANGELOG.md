@@ -25,6 +25,9 @@ Breaking changes
 - useAsyncAxiosGenerator: takes two arguments, `useAsyncAxiosGenerator(url, options)`, with the paging options in the request config. `queryParams` is renamed `params` and is sent as axios `params`, with `page` and `page_size`, so it is encoded as in the other composables (an array as `ids[]=1` instead of `ids[0]=1`, and an empty string as `q=` instead of left out), `page_size` is renamed `pageSize` (the query param sent is still `page_size`), and `AsyncAxiosGeneratorOptions` is renamed `UseAsyncAxiosGeneratorOptions`
 - useAxios: a request still pending when the component (or effect scope) that called `useAxios` unmounts is aborted, so it no longer runs on and writes into refs nobody reads. Pass `abortOnUnmount: false` to keep the old behaviour
 - useAxios: the error body type `E` defaults to `ApiErrorResponseValue` instead of `any`, so `errorData` is typed. Code that read fields the type doesn't list gets `unknown` for them; pass your own type, as in `useAxios<User, MyError>()`
+- useAxios: `data` is a shallow ref, like `errorData` and `error`. A new response still updates it, but changing a field inside the body (`data.value.name = 'x'`) no longer triggers updates; assign a new object instead (`data.value = { ...data.value, name: 'x' }`), or copy the body into your own `ref()` / `reactive()` to edit it. `data.value` is now the body itself, the same object `execute()` resolves with, instead of a deep reactive proxy of it
+- useAxios: `isLoading`, `isFinished` and `isAborted` are typed read-only. They were never meant to be set from outside: a consumer setting `isLoading` to `false` made `abort()` do nothing
+- vue: the peer dependency is `^3.3.0` instead of `*`, for `toValue()`
 
 Bugs
 
@@ -34,10 +37,13 @@ Bugs
 - useAxios / readErrorResponse: a rejection that is not an `AxiosError` (an interceptor rejecting with a string, `null` or `undefined`) becomes an `Error` carrying that value as `message` and `cause`, instead of a `TypeError`
 - useAsyncAxiosGenerator: a `pageSize` that is not a positive number now rejects with a `RangeError` instead of requesting pages forever
 - useAsyncAxiosGenerator: a non-`Error` rejection is wrapped with the original value as `cause`
+- useAxios: requests go through the axios instance set when they are sent, not the one set when `useAxios` ran, so `execute()` after a later `setAxiosInstance()` uses the new instance, as `useAsyncAxios` already did
+- objectToFormData / objectToQueryString: a ref, at the top or nested (`{ name }` with `const name = ref('')`), is read through instead of sending the ref's internals (`name[__v_isRef]=true`, `name[_value]=...`)
 
 Features
 
 - response: re-export `isApiErrorResponse` from `@qnx/client`, plus `getField()` on `ApiResponse` / `ApiSuccessResponse` and `ApiErrorCode` listing the built-in codes
+- useAxios: the URL can be a ref or a getter, such as `` useAxios(() => `/users/${id.value}`) ``. Every request reads its current value, and with `immediate` (the default) the request is sent again when the value changes, cancelling the one in flight, so a late answer for the old URL never replaces the new one. The watcher stops with the component or effect scope
 - useAxios: `execute(config?)` sends the request again (a newer call cancels one still in flight, whose late result is ignored) and resolves with the response body, or `undefined` if it failed. `immediate: false` holds the first request until `execute()` is called
 - axios: `setAxiosInstance({ baseURL })` accepts an axios config and creates the instance, and returns the instance in use, for adding interceptors
 - useAsyncAxiosGenerator: stops after a page with no records (`data` or `data.data` is an empty array), so a list without a total no longer pages forever

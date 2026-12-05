@@ -69,7 +69,7 @@ npm install axios vue
 
 #### objectToFormData
 
-Transforms a plain object into a `FormData` instance. Handles nested objects, `Date`, `File`, and `Blob` values recursively.
+Transforms a plain object into a `FormData` instance. Handles nested objects, `Date`, `File`, and `Blob` values recursively. Refs are read through, so a `reactive()` form, a `ref()` holding one, or an object of refs all work.
 
 ```ts
 import { objectToFormData } from '@qnx/composables'
@@ -82,7 +82,7 @@ const formData = objectToFormData({
 
 #### objectToQueryString
 
-Converts an object into a URL-encoded query string, including support for nested objects.
+Converts an object into a URL-encoded query string, including support for nested objects. Like `objectToFormData`, it reads refs through; inside a `computed`, it tracks the reactive values it reads.
 
 ```ts
 import { objectToQueryString } from '@qnx/composables'
@@ -135,6 +135,17 @@ import { useAxios } from '@qnx/composables/axios'
 
 const { data: users, isLoading, errorData } = useAxios<User[]>('/users')
 ```
+
+Pass a getter (or a ref) as the URL to send the request again whenever it changes. A request still in flight for the old URL is cancelled, so its answer never replaces the new one:
+
+```ts
+const props = defineProps<{ id: number }>()
+const { data: user } = useAxios<User>(() => `/users/${props.id}`)
+```
+
+Destructure the result, as above: refs inside a plain object (`req.isLoading`) are not unwrapped in templates, so `v-if="req.isLoading"` would always be true.
+
+`data` is a shallow ref: each response replaces it, but editing a field inside it doesn't trigger updates. To edit a response, copy it into your own `ref()` or `reactive()`, or assign a new object to `data.value`.
 
 For a request that a user action sends, such as a form submit, pass `immediate: false` and call `execute()`. It resolves with the response body, or `undefined` if the request failed:
 
@@ -215,24 +226,24 @@ Imported from `@qnx/composables/axios`.
 #### useAxios
 
 ```ts
-useAxios<T, E>(url: string, options?: UseAxiosOptions): UseAxiosReturn<T, E>
+useAxios<T, E>(url: MaybeRefOrGetter<string>, options?: UseAxiosOptions): UseAxiosReturn<T, E>
 ```
 
 `options` is the axios request config (`method`, `data`, `params`, `headers`, `signal`, …) plus two options of its own:
 
 | Option           | Default | Description |
 | ---------------- | ------- | ----------- |
-| `immediate`      | `true`  | Send the request right away. With `false`, nothing is sent until `execute()` |
+| `immediate`      | `true`  | Send the request right away, and again when a ref or getter URL changes. With `false`, nothing is sent until `execute()`, which reads the URL's current value |
 | `abortOnUnmount` | `true`  | Abort a request still pending when its component unmounts. Set `false` for a save that should complete after the user navigates away. Outside a component there is nothing to unmount |
 
 | Returned Ref / Method | Type              | Description                           |
 | --------------------- | ----------------- | ------------------------------------- |
-| `data`                | `Ref<T>`          | Response body of the latest successful request |
-| `errorData`           | `Ref<E>`          | Error body: a `@qnx/response` error of any status, or any 400/422 body. `E` defaults to `ApiErrorResponseValue` |
-| `error`               | `Ref<Error>`      | Any other failure (no response, or a 5xx/403/404 body that isn't an API error), with the axios error as `cause` |
-| `isLoading`           | `Ref<boolean>`    | `true` while the request is in flight |
-| `isFinished`          | `Ref<boolean>`    | `true` once the request completes or is aborted |
-| `isAborted`           | `Ref<boolean>`    | `true` if the request was aborted     |
+| `data`                | `ShallowRef<T>`   | Response body of the latest successful request. Assign a new body to change it; editing a field inside doesn't trigger updates |
+| `errorData`           | `ShallowRef<E>`   | Error body: a `@qnx/response` error of any status, or any 400/422 body. `E` defaults to `ApiErrorResponseValue` |
+| `error`               | `ShallowRef<Error>` | Any other failure (no response, or a 5xx/403/404 body that isn't an API error), with the axios error as `cause` |
+| `isLoading`           | `Readonly<Ref<boolean>>` | `true` while the request is in flight |
+| `isFinished`          | `Readonly<Ref<boolean>>` | `true` once the request completes or is aborted |
+| `isAborted`           | `Readonly<Ref<boolean>>` | `true` if the request was aborted     |
 | `abort(message?)`     | `Function`        | Aborts the in-flight request through its `AbortSignal` |
 | `execute(config?)`    | `Function`        | Sends the request (again), cancelling one in flight, and resolves with the response body, or `undefined` if it failed or was aborted. `config` is shallow-merged over the original. `data` keeps its value until the new one arrives. Never rejects |
 
@@ -303,6 +314,8 @@ Sets and returns the instance the composables use; it starts as `axios.create()`
 | `useAxios`: `cancel()` | `abort()` |
 | `useAxios(url, config, { immediate, abortOnUnmount })` | `useAxios(url, { ...config, immediate, abortOnUnmount })` |
 | `useAxios`: `errorResponse` | `errorData`, typed `ApiErrorResponseValue` instead of `any`; pass your own as `useAxios<T, MyError>()` |
+| `useAxios`: `data.value.field = x` re-renders (deep ref) | `data` is shallow: assign a new object, or copy the body into your own `ref()` to edit it |
+| `useAxios`: writing `isLoading` / `isFinished` / `isAborted` | Read-only; to mirror `isLoading` into a store, sync one way (VueUse: `syncRef(isLoading, storeLoading, { direction: 'ltr' })`) |
 | `useAxios<T>` with `T` defaulting to `any` | `T` defaults to `unknown`: pass the body type, as in `useAxios<User>()` |
 | `objectToFormData(obj, form, namespace)` | `objectToFormData(obj, prefix)`; to add to an existing `FormData`, append the entries yourself |
 | `useAxios` / `useAsyncAxios` cancel through a `CancelToken` | Through an `AbortSignal`. A mock adapter must listen to `config.signal` |
