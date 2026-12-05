@@ -11,7 +11,7 @@ let unauthenticatedHandler: Handler = () =>
  * Sets what runs when a request gets a 401, such as a redirect to the login page. There is
  * one handler for the whole app: a later call replaces the earlier one.
  */
-export const onUnauthenticated = (handler: Handler): void => {
+export const onUnauthenticated = (handler: () => void | Promise<void>): void => {
     unauthenticatedHandler = handler;
 };
 

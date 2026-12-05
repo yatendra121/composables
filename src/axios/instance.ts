@@ -11,8 +11,9 @@ export const getAxiosInstance = (): AxiosInstance => instance;
  * Sets the axios instance the composables use. Pass a config, such as `{ baseURL: "/api" }`,
  * to have one created for you, or your own instance when you need interceptors.
  */
-export const setAxiosInstance = (value: AxiosInstance | CreateAxiosDefaults): AxiosInstance => {
+export const setAxiosInstance = (instanceOrConfig: AxiosInstance | CreateAxiosDefaults): AxiosInstance => {
     // An axios instance is a function; a config is a plain object.
-    instance = typeof value === "function" ? value : axios.create(value);
+    instance =
+        typeof instanceOrConfig === "function" ? instanceOrConfig : axios.create(instanceOrConfig);
     return instance;
 };
