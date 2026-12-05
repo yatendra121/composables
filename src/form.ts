@@ -42,12 +42,21 @@ const walk = (
 
 // Inputs are typed `object`, not `Record<string, unknown>`: a value typed with an
 // `interface` has no index signature and would not be assignable to a Record.
-export const objectToFormData = (obj: object, form?: FormData, namespace?: string): FormData => {
-    const fd = form ?? new FormData();
-    walk(obj, namespace, (key, value) => fd.append(key, value));
+
+/**
+ * Converts an object to `FormData`. With a `prefix`, top-level keys are nested under it
+ * (`user[name]`).
+ */
+export const objectToFormData = (obj: object, prefix?: string): FormData => {
+    const fd = new FormData();
+    walk(obj, prefix, (key, value) => fd.append(key, value));
     return fd;
 };
 
+/**
+ * Converts an object to a URL-encoded query string, without a leading `?`. With a
+ * `prefix`, top-level keys are nested under it (`filter[status]=1`).
+ */
 export const objectToQueryString = (obj: object, prefix?: string): string => {
     const pairs: string[] = [];
     walk(obj, prefix, (key, value) => {

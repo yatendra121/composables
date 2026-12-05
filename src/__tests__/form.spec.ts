@@ -15,15 +15,12 @@ describe("objectToFormData", () => {
         expect(formData.get("lastName")).toBe("Doe");
     });
 
-    test("appends into a provided FormData instance instead of creating a new one", () => {
-        const existing = new FormData();
-        existing.append("pre", "filled");
+    test("nests top-level keys under a prefix, as objectToQueryString does", () => {
+        const formData = objectToFormData({ name: "John", address: { city: "Agra" } }, "user");
 
-        const result = objectToFormData({ name: "John" }, existing);
-
-        expect(result).toBe(existing);
-        expect(result.get("pre")).toBe("filled");
-        expect(result.get("name")).toBe("John");
+        expect(formData.get("user[name]")).toBe("John");
+        expect(formData.get("user[address][city]")).toBe("Agra");
+        expect(formData.has("name")).toBe(false);
     });
 
     test("flattens nested objects using bracket notation", () => {
