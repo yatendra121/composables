@@ -26,7 +26,9 @@ const followSignal = (target: AbortController, from?: GenericAbortSignal): (() =
 };
 
 export interface UseAxiosReturn<T, E> {
+    /** The response body of the latest successful request. */
     response: Ref<T | undefined>;
+    /** The error body of a failed request; see `readErrorResponse` for which failures land here. */
     errorResponse: Ref<E | undefined>;
     /** Set when the request failed in a way `errorResponse` can't carry: no response, or a non-API body. */
     error: Ref<Error | undefined>;
@@ -39,26 +41,28 @@ export interface UseAxiosReturn<T, E> {
     /** Aborts the request in flight. Does nothing once it has finished. */
     abort: (message?: string) => void;
     /**
-     * Sends the request (again). `config` is shallow-merged over the config `useAxios`
-     * got. A request still in flight is cancelled first, `error` and `errorResponse` are
-     * cleared, and `response` keeps its value until the new one arrives. Resolves once the
-     * request settles; never rejects, as failures land in `error` / `errorResponse`.
+     * Sends the request (again) and resolves with the response body, or `undefined` if it
+     * failed or was aborted. `config` is shallow-merged over the config `useAxios` got. A
+     * request still in flight is cancelled first, `error` and `errorResponse` are cleared,
+     * and `response` keeps its value until the new one arrives. Never rejects: failures land
+     * in `error` / `errorResponse`.
      */
-    execute: (config?: RawAxiosRequestConfig) => Promise<void>;
+    execute: (config?: RawAxiosRequestConfig) => Promise<T | undefined>;
 }
 
-export interface UseAxiosOptions {
+/** The axios request config, plus two options of `useAxios`'s own. */
+export interface UseAxiosOptions extends RawAxiosRequestConfig {
+    /**
+     * Send the request as soon as `useAxios` is called. Defaults to `true`. With `false`,
+     * nothing is sent until `execute()` is called.
+     */
+    immediate?: boolean;
     /**
      * Abort the request when the component (or effect scope) that called `useAxios`
      * unmounts before it finishes. Defaults to `true`. Called outside a component, such
      * as in an event handler, there is nothing to unmount and this has no effect.
      */
     abortOnUnmount?: boolean;
-    /**
-     * Send the request as soon as `useAxios` is called. Defaults to `true`. With `false`,
-     * nothing is sent until `execute()` is called.
-     */
-    immediate?: boolean;
 }
 
 /**
@@ -68,9 +72,9 @@ export interface UseAxiosOptions {
  */
 export function useAxios<T = any, E = ApiErrorResponseValue>(
     url: string,
-    config: RawAxiosRequestConfig = {},
     options: UseAxiosOptions = {}
 ): UseAxiosReturn<T, E> {
+    const { immediate = true, abortOnUnmount = true, ...config } = options;
     const instance = getAxiosInstance();
 
     const response = ref<T>();
@@ -94,7 +98,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
         isFinished.value = true;
     };
 
-    const execute = (overrides: RawAxiosRequestConfig = {}): Promise<void> => {
+    const execute = (overrides: RawAxiosRequestConfig = {}): Promise<T | undefined> => {
         // A newer request replaces one still in flight, without marking it aborted.
         if (isLoading.value) current?.abort();
 
@@ -116,10 +120,12 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
 
         return instance<T>(url, { ...merged, signal: controller.signal })
             .then((res) => {
-                if (isCurrent()) response.value = res.data;
+                if (!isCurrent()) return undefined;
+                response.value = res.data;
+                return res.data;
             })
             .catch((e: unknown) => {
-                if (!isCurrent() || axios.isCancel(e)) return;
+                if (!isCurrent() || axios.isCancel(e)) return undefined;
                 try {
                     errorResponse.value = readErrorResponse<E>(e).data;
                 } catch (unhandled: unknown) {
@@ -127,6 +133,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
                     // this chain, so rethrowing would be an unhandled rejection.
                     error.value = unhandled as Error;
                 }
+                return undefined;
             })
             .finally(() => {
                 unlinkCallerSignal();
@@ -138,11 +145,11 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
 
     // A request whose component is gone has no one to show its result to. abort() does
     // nothing once the request has finished.
-    if (options.abortOnUnmount !== false && getCurrentScope()) {
+    if (abortOnUnmount && getCurrentScope()) {
         onScopeDispose(() => abort());
     }
 
-    if (options.immediate !== false) void execute();
+    if (immediate) void execute();
 
     return {
         response,

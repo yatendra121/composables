@@ -44,6 +44,38 @@ describe("useAxios", () => {
         expect(calls[0].config.cancelToken).toBeUndefined();
     });
 
+    test("keeps immediate and abortOnUnmount out of the axios config", async () => {
+        const { instance, calls } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+
+        const { execute } = useAxios("/x", { method: "POST", immediate: false, abortOnUnmount: false });
+        await execute();
+
+        expect(calls[0].config).not.toHaveProperty("immediate");
+        expect(calls[0].config).not.toHaveProperty("abortOnUnmount");
+        expect(calls[0].config.method).toBe("POST");
+    });
+
+    test("execute() resolves with the response body", async () => {
+        const { instance } = recordingInstance({ id: 7 });
+        setAxiosInstance(instance);
+
+        const { execute } = useAxios<{ id: number }>("/x", { immediate: false });
+        const body = await execute();
+
+        expect(body).toEqual({ id: 7 });
+        expectTypeOf(body).toEqualTypeOf<{ id: number } | undefined>();
+    });
+
+    test("execute() resolves with undefined when the request fails", async () => {
+        setAxiosInstance(rejectingInstance({ message: "offline" }));
+
+        const { execute, error } = useAxios("/x", { immediate: false });
+
+        await expect(execute()).resolves.toBeUndefined();
+        expect(error.value?.message).toBe("offline");
+    });
+
     test("abort() aborts the request's signal with the message as reason", () => {
         const { instance, calls } = recordingInstance({ ok: true });
         setAxiosInstance(instance);
@@ -354,7 +386,7 @@ describe("useAxios abortOnUnmount", () => {
     test("abortOnUnmount: false keeps the request going", () => {
         const calls = pendingInstance();
         const scope = effectScope();
-        const state = scope.run(() => useAxios("/x", {}, { abortOnUnmount: false }))!;
+        const state = scope.run(() => useAxios("/x", { abortOnUnmount: false }))!;
 
         scope.stop();
 
@@ -409,7 +441,7 @@ describe("useAxios immediate and execute()", () => {
     test("immediate: false sends nothing until execute()", async () => {
         const requests = deferredInstance();
 
-        const { execute, isLoading, isFinished, response } = useAxios("/x", {}, { immediate: false });
+        const { execute, isLoading, isFinished, response } = useAxios("/x", { immediate: false });
 
         expect(requests).toHaveLength(0);
         expect(isLoading.value).toBe(false);
@@ -442,7 +474,7 @@ describe("useAxios immediate and execute()", () => {
 
     test("execute(config) is shallow-merged over the config useAxios got", async () => {
         const requests = deferredInstance();
-        const { execute } = useAxios("/x", { method: "POST", headers: { a: "1" } }, { immediate: false });
+        const { execute } = useAxios("/x", { method: "POST", headers: { a: "1" }, immediate: false });
 
         void execute({ data: { name: "Jo" } });
 
@@ -500,7 +532,7 @@ describe("useAxios immediate and execute()", () => {
 
     test("its promise resolves, not rejects, when the request fails", async () => {
         const requests = deferredInstance();
-        const { execute, error } = useAxios("/x", {}, { immediate: false });
+        const { execute, error } = useAxios("/x", { immediate: false });
 
         const done = execute();
         requests[0].reject({ message: "boom" });
@@ -511,7 +543,7 @@ describe("useAxios immediate and execute()", () => {
 
     test("abort() before anything was sent does nothing", () => {
         deferredInstance();
-        const { abort, isAborted, isFinished } = useAxios("/x", {}, { immediate: false });
+        const { abort, isAborted, isFinished } = useAxios("/x", { immediate: false });
 
         abort();
 
@@ -521,7 +553,7 @@ describe("useAxios immediate and execute()", () => {
 
     test("abort() aborts the request execute() sent", () => {
         const requests = deferredInstance();
-        const { execute, abort, isAborted } = useAxios("/x", {}, { immediate: false });
+        const { execute, abort, isAborted } = useAxios("/x", { immediate: false });
         void execute();
 
         abort();
@@ -533,7 +565,7 @@ describe("useAxios immediate and execute()", () => {
     test("unmounting aborts a request execute() sent", () => {
         const requests = deferredInstance();
         const scope = effectScope();
-        const state = scope.run(() => useAxios("/x", {}, { immediate: false }))!;
+        const state = scope.run(() => useAxios("/x", { immediate: false }))!;
         void state.execute();
 
         scope.stop();
