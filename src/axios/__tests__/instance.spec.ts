@@ -26,4 +26,17 @@ describe("getAxiosInstance / setAxiosInstance", () => {
 
         expect(getAxiosInstance()).toBe(custom);
     });
+
+    test("setAxiosInstance creates an instance from a plain config and returns it", () => {
+        const created = setAxiosInstance({ baseURL: "https://example.test/api" });
+
+        expect(getAxiosInstance()).toBe(created);
+        expect(created.defaults.baseURL).toBe("https://example.test/api");
+    });
+
+    test("setAxiosInstance returns the instance it was given", () => {
+        const custom = axios.create();
+
+        expect(setAxiosInstance(custom)).toBe(custom);
+    });
 });
