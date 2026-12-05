@@ -10,6 +10,10 @@ Breaking changes
   - `ApiErrors` is renamed `ApiResponseErrors`; `ApiMessage`, `ApiError`, `ApiResponseInterface`, `ApiSuccessResponseInterface` and `ApiErrorResponseInterface` are removed
 - useErrorResponse / useAxios: a `@qnx/response` error body (one with a string `errorCode`) now fills `eResponse` / `errorResponse` at any status other than 401, such as 403, 404, 409, 429 or 500, instead of throwing / setting `error`. 400 and 422 still fill it whatever the body
 
+Bugs
+
+- useAxios / useAsyncAxios: a `cancelToken` passed in the request config is no longer replaced by the library's own, so cancelling it cancels the request. `abort()` and `option.cancelToken` keep working next to it
+
 Features
 
 - response: re-export `isApiErrorResponse` from `@qnx/client`, plus `getField()` on `ApiResponse` / `ApiSuccessResponse` and `ApiErrorCode` listing the built-in codes

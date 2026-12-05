@@ -205,8 +205,10 @@ useAxios<T, E>(url: string, config?: RawAxiosRequestConfig): UseAxiosReturn<T, E
 #### useAsyncAxios
 
 ```ts
-useAsyncAxios<T>(url: string, config?: RawAxiosRequestConfig, option?: { cancelToken: CancelTokenSource }): Promise<T>
+useAsyncAxios<T>(url: string, config?: RawAxiosRequestConfig, option?: { cancelToken?: CancelTokenSource }): Promise<T>
 ```
+
+A `cancelToken` or `signal` in `config` and `option.cancelToken` all cancel the request.
 
 #### useAsyncAxiosGenerator
 

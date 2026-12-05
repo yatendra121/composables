@@ -232,6 +232,44 @@ describe("useAxios", () => {
         expect(isFinished.value).toBe(true);
     });
 
+    test("a cancelToken in the config still cancels the request", async () => {
+        const { instance, calls } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+        const caller = axios.CancelToken.source();
+
+        useAxios("/x", { cancelToken: caller.token });
+        caller.cancel("stop");
+        await flush();
+
+        const sent = calls[0].config.cancelToken as { reason?: { message?: string } };
+        expect(sent.reason?.message).toBe("stop");
+    });
+
+    test("abort() still cancels when the caller passed a cancelToken", () => {
+        const { instance, calls } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+        const caller = axios.CancelToken.source();
+
+        const { abort } = useAxios("/x", { cancelToken: caller.token });
+        abort("mine");
+
+        const sent = calls[0].config.cancelToken as { reason?: { message?: string } };
+        expect(sent.reason?.message).toBe("mine");
+        expect(caller.token.reason).toBeUndefined();
+    });
+
+    test("stops following the caller's cancelToken once the request settles", async () => {
+        const { instance } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+        const caller = axios.CancelToken.source();
+        const unsubscribe = vi.spyOn(caller.token, "unsubscribe");
+
+        useAxios("/x", { cancelToken: caller.token });
+        await flush();
+
+        expect(unsubscribe).toHaveBeenCalledTimes(1);
+    });
+
     test("exposes alias refs/methods that share identity with their canonical pair", () => {
         const { instance } = recordingInstance({});
         setAxiosInstance(instance);
@@ -275,6 +313,50 @@ describe("useAsyncAxios", () => {
         setAxiosInstance(instance);
 
         await expect(useAsyncAxios("/x")).resolves.toEqual({ ok: true });
+    });
+
+    test("keeps a cancelToken passed in the config", async () => {
+        const { instance, calls } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+        const caller = axios.CancelToken.source();
+
+        await useAsyncAxios("/x", { cancelToken: caller.token });
+
+        expect(calls[0].config.cancelToken).toBe(caller.token);
+    });
+
+    test.each(["config", "option"] as const)(
+        "with a config cancelToken and option.cancelToken, the %s one cancels",
+        async (which) => {
+            const sent: Array<{ reason?: { message?: string } }> = [];
+            // Never settles, so the link stays in place while the cancel propagates.
+            setAxiosInstance(
+                vi.fn((_url: string, config: { cancelToken: never }) => {
+                    sent.push(config.cancelToken);
+                    return new Promise(() => {});
+                }) as unknown as AxiosInstance
+            );
+            const config = axios.CancelToken.source();
+            const option = axios.CancelToken.source();
+
+            void useAsyncAxios("/x", { cancelToken: config.token }, { cancelToken: option });
+            (which === "config" ? config : option).cancel(which);
+            await flush();
+
+            expect(sent[0].reason?.message).toBe(which);
+        }
+    );
+
+    test("stops following both tokens once the request settles", async () => {
+        const { instance } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+        const config = axios.CancelToken.source();
+        const option = axios.CancelToken.source();
+        const spies = [vi.spyOn(config.token, "unsubscribe"), vi.spyOn(option.token, "unsubscribe")];
+
+        await useAsyncAxios("/x", { cancelToken: config.token }, { cancelToken: option });
+
+        for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1);
     });
 
     test("defaults to a generated cancel token when none is supplied", async () => {
