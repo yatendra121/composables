@@ -60,11 +60,11 @@ describe("useAxios", () => {
         const fn = vi.fn(() => new Promise(() => {}));
         setAxiosInstance(fn as unknown as AxiosInstance);
 
-        const { aborted, isLoading, isFinished, abort } = useAxios("/x", { method: "GET" });
+        const { isAborted, isLoading, isFinished, abort } = useAxios("/x", { method: "GET" });
 
         abort();
 
-        expect(aborted.value).toBe(true);
+        expect(isAborted.value).toBe(true);
         expect(isLoading.value).toBe(false);
         // Regression guard: abort previously left isFinished=false.
         expect(isFinished.value).toBe(true);
@@ -74,13 +74,13 @@ describe("useAxios", () => {
         const { instance } = recordingInstance({ id: 1 });
         setAxiosInstance(instance);
 
-        const { aborted, isFinished, abort } = useAxios("/x", { method: "GET" });
+        const { isAborted, isFinished, abort } = useAxios("/x", { method: "GET" });
         await flush();
         expect(isFinished.value).toBe(true);
 
         abort();
 
-        expect(aborted.value).toBe(false);
+        expect(isAborted.value).toBe(false);
         expect(isFinished.value).toBe(true);
     });
 
@@ -156,13 +156,13 @@ describe("useAxios", () => {
             vi.fn(() => new Promise((resolve) => (settle = resolve))) as unknown as AxiosInstance
         );
 
-        const { response, aborted, abort } = useAxios("/x", { method: "GET" });
+        const { response, isAborted, abort } = useAxios("/x", { method: "GET" });
         // The response is already on its way when abort() runs.
         settle({ data: { id: 1 } });
         abort();
         await flush();
 
-        expect(aborted.value).toBe(true);
+        expect(isAborted.value).toBe(true);
         expect(response.value).toBeUndefined();
     });
 
@@ -299,16 +299,13 @@ describe("useAxios", () => {
         expect(isFinished.value).toBe(true);
     });
 
-    test("exposes alias refs/methods that share identity with their canonical pair", () => {
+    test("returns one name per value, with no aliases", () => {
         const { instance } = recordingInstance({});
         setAxiosInstance(instance);
 
-        const r = useAxios("/x", { method: "GET" });
-
-        expect(r.loading).toBe(r.isLoading);
-        expect(r.finished).toBe(r.isFinished);
-        expect(r.canceled).toBe(r.aborted);
-        expect(r.cancel).toBe(r.abort);
+        expect(Object.keys(useAxios("/x")).sort()).toEqual(
+            ["abort", "error", "errorResponse", "execute", "isAborted", "isFinished", "isLoading", "response"]
+        );
     });
 });
 
@@ -335,10 +332,10 @@ describe("useAxios abortOnUnmount", () => {
         });
         app.mount(document.createElement("div"));
 
-        expect(state.aborted.value).toBe(false);
+        expect(state.isAborted.value).toBe(false);
         app.unmount();
 
-        expect(state.aborted.value).toBe(true);
+        expect(state.isAborted.value).toBe(true);
         expect(state.isFinished.value).toBe(true);
         expect(calls[0].config.signal?.aborted).toBe(true);
     });
@@ -350,7 +347,7 @@ describe("useAxios abortOnUnmount", () => {
 
         scope.stop();
 
-        expect(state.aborted.value).toBe(true);
+        expect(state.isAborted.value).toBe(true);
         expect(calls[0].config.signal?.aborted).toBe(true);
     });
 
@@ -361,7 +358,7 @@ describe("useAxios abortOnUnmount", () => {
 
         scope.stop();
 
-        expect(state.aborted.value).toBe(false);
+        expect(state.isAborted.value).toBe(false);
         expect(calls[0].config.signal?.aborted).toBe(false);
     });
 
@@ -374,7 +371,7 @@ describe("useAxios abortOnUnmount", () => {
 
         scope.stop();
 
-        expect(state.aborted.value).toBe(false);
+        expect(state.isAborted.value).toBe(false);
         expect(state.response.value).toEqual({ ok: true });
     });
 
@@ -385,7 +382,7 @@ describe("useAxios abortOnUnmount", () => {
         const state = useAxios("/x");
 
         expect(warn).not.toHaveBeenCalled();
-        expect(state.aborted.value).toBe(false);
+        expect(state.isAborted.value).toBe(false);
         expect(calls[0].config.signal?.aborted).toBe(false);
     });
 });
@@ -456,12 +453,12 @@ describe("useAxios immediate and execute()", () => {
 
     test("a new execute() cancels the one in flight, whose late result is ignored", async () => {
         const requests = deferredInstance();
-        const { execute, response, aborted, isLoading } = useAxios("/x");
+        const { execute, response, isAborted, isLoading } = useAxios("/x");
 
         void execute();
 
         expect(requests[0].config.signal?.aborted).toBe(true);
-        expect(aborted.value).toBe(false);
+        expect(isAborted.value).toBe(false);
         expect(isLoading.value).toBe(true);
 
         requests[0].resolve("stale");
@@ -514,23 +511,23 @@ describe("useAxios immediate and execute()", () => {
 
     test("abort() before anything was sent does nothing", () => {
         deferredInstance();
-        const { abort, aborted, isFinished } = useAxios("/x", {}, { immediate: false });
+        const { abort, isAborted, isFinished } = useAxios("/x", {}, { immediate: false });
 
         abort();
 
-        expect(aborted.value).toBe(false);
+        expect(isAborted.value).toBe(false);
         expect(isFinished.value).toBe(false);
     });
 
     test("abort() aborts the request execute() sent", () => {
         const requests = deferredInstance();
-        const { execute, abort, aborted } = useAxios("/x", {}, { immediate: false });
+        const { execute, abort, isAborted } = useAxios("/x", {}, { immediate: false });
         void execute();
 
         abort();
 
         expect(requests[0].config.signal?.aborted).toBe(true);
-        expect(aborted.value).toBe(true);
+        expect(isAborted.value).toBe(true);
     });
 
     test("unmounting aborts a request execute() sent", () => {
@@ -542,6 +539,6 @@ describe("useAxios immediate and execute()", () => {
         scope.stop();
 
         expect(requests[0].config.signal?.aborted).toBe(true);
-        expect(state.aborted.value).toBe(true);
+        expect(state.isAborted.value).toBe(true);
     });
 });

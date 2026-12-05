@@ -30,13 +30,13 @@ export interface UseAxiosReturn<T, E> {
     errorResponse: Ref<E | undefined>;
     /** Set when the request failed in a way `errorResponse` can't carry: no response, or a non-API body. */
     error: Ref<Error | undefined>;
-    finished: Ref<boolean>;
-    loading: Ref<boolean>;
-    isFinished: Ref<boolean>;
+    /** True while a request is in flight. */
     isLoading: Ref<boolean>;
-    cancel: (message?: string) => void;
-    canceled: Ref<boolean>;
-    aborted: Ref<boolean>;
+    /** True once the latest request has settled or was aborted. */
+    isFinished: Ref<boolean>;
+    /** True when `abort()` (or unmounting) stopped the latest request. */
+    isAborted: Ref<boolean>;
+    /** Aborts the request in flight. Does nothing once it has finished. */
     abort: (message?: string) => void;
     /**
      * Sends the request (again). `config` is shallow-merged over the config `useAxios`
@@ -76,7 +76,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
     const response = ref<T>();
     const isFinished = ref(false);
     const isLoading = ref(false);
-    const aborted = ref(false);
+    const isAborted = ref(false);
     const errorResponse = shallowRef<E>();
     const error = shallowRef<Error>();
 
@@ -89,7 +89,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
         if (!current || isFinished.value || !isLoading.value) return;
 
         current.abort(message);
-        aborted.value = true;
+        isAborted.value = true;
         isLoading.value = false;
         isFinished.value = true;
     };
@@ -103,7 +103,7 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
         const merged = { ...args, ...config };
         const unlinkCallerSignal = followSignal(controller, merged.signal);
 
-        aborted.value = false;
+        isAborted.value = false;
         isLoading.value = true;
         isFinished.value = false;
         errorResponse.value = undefined;
@@ -148,13 +148,9 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
         response,
         errorResponse,
         error,
-        finished: isFinished,
-        loading: isLoading,
-        isFinished,
         isLoading,
-        cancel: abort,
-        canceled: aborted,
-        aborted,
+        isFinished,
+        isAborted,
         abort,
         execute
     };
