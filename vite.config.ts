@@ -1,15 +1,10 @@
 /// <reference types="vitest" />
 
 import { defineConfig } from "vite";
-import { resolve } from "path";
+import { resolve } from "node:path";
 import dts from "vite-plugin-dts";
 
 export default defineConfig({
-    resolve: {
-        alias: {
-            "@": resolve(__dirname, "./src")
-        }
-    },
     plugins: [
         dts({
             tsconfigPath: "./tsconfig.json",
@@ -18,7 +13,6 @@ export default defineConfig({
             bundleTypes: true
         })
     ],
-    define: { "process.env": {} },
     build: {
         target: "esnext",
         lib: {
@@ -31,7 +25,7 @@ export default defineConfig({
             formats: ["es", "cjs"]
         },
         rolldownOptions: {
-            external: ["axios", "vue", "@qnx/client", "@qnx/composables"]
+            external: ["axios", "vue", "@qnx/client"]
         }
     },
     test: {
