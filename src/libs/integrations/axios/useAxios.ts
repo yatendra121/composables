@@ -10,6 +10,7 @@ import type {
     Cancel,
     CancelToken,
     CancelTokenSource,
+    GenericAbortSignal,
     RawAxiosRequestConfig
 } from "axios";
 
@@ -23,6 +24,24 @@ const followCancelToken = (target: CancelTokenSource, from?: CancelToken): (() =
     const listener = (reason: Cancel) => target.cancel(reason?.message);
     from.subscribe(listener);
     return () => from.unsubscribe(listener);
+};
+
+/**
+ * Aborts `target` when `from` aborts, so a `signal` the caller passes keeps working next
+ * to the library's own. Returns a function that removes the listener, so a long-lived
+ * caller signal doesn't keep one for every finished request. (`AbortSignal.any` would do
+ * this, but needs Node 20.3.)
+ */
+const followSignal = (target: AbortController, from?: GenericAbortSignal): (() => void) => {
+    if (!from) return () => {};
+    const reason = () => (from as Partial<AbortSignal>).reason;
+    if (from.aborted) {
+        target.abort(reason());
+        return () => {};
+    }
+    const listener = () => target.abort(reason());
+    from.addEventListener?.("abort", listener, { once: true });
+    return () => from.removeEventListener?.("abort", listener);
 };
 
 export interface UseAxiosReturn<T, E> {
@@ -53,20 +72,22 @@ export function useAxios<T = any, E = any>(
     const errorResponse = shallowRef<E>();
     const error = shallowRef<Error>();
 
-    const cancelToken: CancelTokenSource = axios.CancelToken.source();
-    const unlinkCallerToken = followCancelToken(cancelToken, args.cancelToken);
+    // `abort()` goes through this controller's signal. A `signal` in the config aborts it
+    // too; a `cancelToken` in the config is passed on as is, and axios honours both.
+    const controller = new AbortController();
+    const unlinkCallerSignal = followSignal(controller, args.signal);
     const abort = (message?: string) => {
         if (isFinished.value || !isLoading.value) return;
 
-        cancelToken.cancel(message);
+        controller.abort(message);
         aborted.value = true;
         isLoading.value = false;
         isFinished.value = true;
     };
 
     // Once aborted the state is final: a request that settles anyway (an async
-    // interceptor, or an adapter that ignores the cancel token) must not overwrite it.
-    instance<T>(url, { ...args, cancelToken: cancelToken.token })
+    // interceptor, or an adapter that ignores the signal) must not overwrite it.
+    instance<T>(url, { ...args, signal: controller.signal })
         .then((res) => {
             if (aborted.value) return;
             response.value = res.data;
@@ -78,13 +99,13 @@ export function useAxios<T = any, E = any>(
                 const { eResponse } = await getErrorResponse<E>(e);
                 errorResponse.value = eResponse.value;
             } catch (unhandled: unknown) {
-                // getErrorResponse throws for anything but 400/401/422. Nothing awaits
-                // this chain, so rethrowing would be an unhandled rejection.
+                // getErrorResponse throws when there is no response or no error body to
+                // keep. Nothing awaits this chain, so rethrowing would be an unhandled rejection.
                 error.value = unhandled as Error;
             }
         })
         .finally(() => {
-            unlinkCallerToken();
+            unlinkCallerSignal();
             isLoading.value = false;
             isFinished.value = true;
         });
@@ -104,18 +125,27 @@ export function useAxios<T = any, E = any>(
     };
 }
 
+export interface UseAsyncAxiosOptions {
+    /**
+     * Cancels the request.
+     * @deprecated axios deprecated `CancelToken`. Pass an `AbortController`'s `signal` in
+     * the request config instead: `useAsyncAxios(url, { signal: controller.signal })`.
+     */
+    cancelToken?: CancelTokenSource;
+}
+
 export async function useAsyncAxios<T = unknown>(
     url: string,
     args: RawAxiosRequestConfig = {},
-    option: { cancelToken?: CancelTokenSource } = {}
+    option: UseAsyncAxiosOptions = {}
 ): Promise<T> {
     const instance: AxiosInstance = AxiosPlugin.getInstance();
 
-    // A `cancelToken` in the config and `option.cancelToken` both cancel the request.
-    // A single token is passed through as is; two are linked to one for the request.
+    // The config, `signal` and `cancelToken` included, reaches axios as is. Only when it
+    // has a `cancelToken` and `option.cancelToken` too are the two linked into one.
     const callerToken = args.cancelToken;
     const optionToken = option.cancelToken?.token;
-    let cancelToken = optionToken ?? callerToken ?? axios.CancelToken.source().token;
+    let cancelToken = optionToken ?? callerToken;
     let unlink: Array<() => void> = [];
     if (callerToken && optionToken) {
         const request = axios.CancelToken.source();
@@ -124,7 +154,7 @@ export async function useAsyncAxios<T = unknown>(
     }
 
     try {
-        const res = await instance<T>(url, { ...args, cancelToken });
+        const res = await instance<T>(url, cancelToken ? { ...args, cancelToken } : args);
         return res.data;
     } finally {
         unlink.forEach((remove) => remove());

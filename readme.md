@@ -201,7 +201,7 @@ useAxios<T, E>(url: string, config?: RawAxiosRequestConfig): UseAxiosReturn<T, E
 | `finished`            | `Ref<boolean>`    | Alias for `isFinished`                |
 | `aborted`             | `Ref<boolean>`    | `true` if the request was aborted     |
 | `canceled`            | `Ref<boolean>`    | Alias for `aborted`                   |
-| `abort(message?)`     | `Function`        | Cancels the in-flight request         |
+| `abort(message?)`     | `Function`        | Aborts the in-flight request through its `AbortSignal` |
 | `cancel(message?)`    | `Function`        | Alias for `abort`                     |
 
 #### useAsyncAxios
@@ -210,7 +210,7 @@ useAxios<T, E>(url: string, config?: RawAxiosRequestConfig): UseAxiosReturn<T, E
 useAsyncAxios<T>(url: string, config?: RawAxiosRequestConfig, option?: { cancelToken?: CancelTokenSource }): Promise<T>
 ```
 
-A `cancelToken` or `signal` in `config` and `option.cancelToken` all cancel the request.
+Pass an `AbortController`'s `signal` in `config` to cancel the request. A `cancelToken` in `config` still works, and so does `option.cancelToken`, which is deprecated.
 
 #### useAsyncAxiosGenerator
 

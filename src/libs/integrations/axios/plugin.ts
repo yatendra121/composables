@@ -1,6 +1,11 @@
 import axios from "axios";
 import type { AxiosInstance } from "axios";
 
+/**
+ * axios's `CancelToken`, re-exported.
+ * @deprecated axios deprecated `CancelToken`. Use an `AbortController` and pass its
+ * `signal` in the request config.
+ */
 const cancelToken = axios.CancelToken;
 
 class AxiosPlugin {

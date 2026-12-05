@@ -14,7 +14,7 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 interface RecordedCall {
     url: string;
-    config: { cancelToken?: unknown; [key: string]: unknown };
+    config: { cancelToken?: unknown; signal?: AbortSignal; [key: string]: unknown };
 }
 
 /**
@@ -66,7 +66,7 @@ describe("useAxios", () => {
         expect(isFinished.value).toBe(true);
     });
 
-    test("merges the request config and injects a cancel token", async () => {
+    test("merges the request config and injects an abort signal", async () => {
         const { instance, calls } = recordingInstance({ ok: true });
         setAxiosInstance(instance);
 
@@ -77,7 +77,19 @@ describe("useAxios", () => {
         expect(calls[0].url).toBe("/users");
         expect(calls[0].config.method).toBe("POST");
         expect(calls[0].config.data).toEqual({ a: 1 });
-        expect(calls[0].config.cancelToken).toBeDefined();
+        expect(calls[0].config.signal).toBeInstanceOf(AbortSignal);
+        expect(calls[0].config.cancelToken).toBeUndefined();
+    });
+
+    test("abort() aborts the request's signal with the message as reason", () => {
+        const { instance, calls } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+
+        const { abort } = useAxios("/x");
+        abort("leaving");
+
+        expect(calls[0].config.signal?.aborted).toBe(true);
+        expect(calls[0].config.signal?.reason).toBe("leaving");
     });
 
     test("abort() marks the request aborted AND finished", () => {
@@ -217,7 +229,7 @@ describe("useAxios", () => {
         await flush();
 
         expect(response.value).toEqual({ ok: true });
-        expect(calls[0].config.cancelToken).toBeDefined();
+        expect(calls[0].config.signal).toBeInstanceOf(AbortSignal);
     });
 
     test("ignores cancellation errors (leaves errorResponse empty)", async () => {
@@ -232,20 +244,7 @@ describe("useAxios", () => {
         expect(isFinished.value).toBe(true);
     });
 
-    test("a cancelToken in the config still cancels the request", async () => {
-        const { instance, calls } = recordingInstance({ ok: true });
-        setAxiosInstance(instance);
-        const caller = axios.CancelToken.source();
-
-        useAxios("/x", { cancelToken: caller.token });
-        caller.cancel("stop");
-        await flush();
-
-        const sent = calls[0].config.cancelToken as { reason?: { message?: string } };
-        expect(sent.reason?.message).toBe("stop");
-    });
-
-    test("abort() still cancels when the caller passed a cancelToken", () => {
+    test("passes a cancelToken in the config on as is, next to its own signal", () => {
         const { instance, calls } = recordingInstance({ ok: true });
         setAxiosInstance(instance);
         const caller = axios.CancelToken.source();
@@ -253,21 +252,78 @@ describe("useAxios", () => {
         const { abort } = useAxios("/x", { cancelToken: caller.token });
         abort("mine");
 
-        const sent = calls[0].config.cancelToken as { reason?: { message?: string } };
-        expect(sent.reason?.message).toBe("mine");
+        expect(calls[0].config.cancelToken).toBe(caller.token);
+        expect(calls[0].config.signal?.aborted).toBe(true);
         expect(caller.token.reason).toBeUndefined();
     });
 
-    test("stops following the caller's cancelToken once the request settles", async () => {
+    test("a signal in the config aborts the request's signal", () => {
+        const { instance, calls } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+        const caller = new AbortController();
+
+        useAxios("/x", { signal: caller.signal });
+        caller.abort("stop");
+
+        expect(calls[0].config.signal).not.toBe(caller.signal);
+        expect(calls[0].config.signal?.aborted).toBe(true);
+        expect(calls[0].config.signal?.reason).toBe("stop");
+    });
+
+    test("an already aborted signal in the config aborts the request at once", () => {
+        const { instance, calls } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+        const caller = new AbortController();
+        caller.abort("early");
+
+        useAxios("/x", { signal: caller.signal });
+
+        expect(calls[0].config.signal?.reason).toBe("early");
+    });
+
+    test("abort() leaves the caller's signal alone", () => {
         const { instance } = recordingInstance({ ok: true });
         setAxiosInstance(instance);
-        const caller = axios.CancelToken.source();
-        const unsubscribe = vi.spyOn(caller.token, "unsubscribe");
+        const caller = new AbortController();
 
-        useAxios("/x", { cancelToken: caller.token });
+        const { abort } = useAxios("/x", { signal: caller.signal });
+        abort();
+
+        expect(caller.signal.aborted).toBe(false);
+    });
+
+    test("stops listening to the caller's signal once the request settles", async () => {
+        const { instance } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+        const caller = new AbortController();
+        const remove = vi.spyOn(caller.signal, "removeEventListener");
+
+        useAxios("/x", { signal: caller.signal });
         await flush();
 
-        expect(unsubscribe).toHaveBeenCalledTimes(1);
+        expect(remove).toHaveBeenCalledWith("abort", expect.any(Function));
+    });
+
+    test("a request aborted through the signal ends without error", async () => {
+        // Rejects the way axios does once the signal aborts.
+        setAxiosInstance(
+            vi.fn(
+                (_url: string, config: { signal: AbortSignal }) =>
+                    new Promise((_resolve, reject) =>
+                        config.signal.addEventListener("abort", () =>
+                            reject(new axios.CanceledError())
+                        )
+                    )
+            ) as unknown as AxiosInstance
+        );
+
+        const { abort, error, errorResponse, isFinished } = useAxios("/x");
+        abort();
+        await flush();
+
+        expect(error.value).toBeUndefined();
+        expect(errorResponse.value).toBeUndefined();
+        expect(isFinished.value).toBe(true);
     });
 
     test("exposes alias refs/methods that share identity with their canonical pair", () => {
@@ -359,13 +415,23 @@ describe("useAsyncAxios", () => {
         for (const spy of spies) expect(spy).toHaveBeenCalledTimes(1);
     });
 
-    test("defaults to a generated cancel token when none is supplied", async () => {
+    test("sends no cancelToken unless one is given", async () => {
         const { instance, calls } = recordingInstance({ ok: true });
         setAxiosInstance(instance);
 
         await useAsyncAxios("/x", { method: "GET" });
 
-        expect(calls[0].config.cancelToken).toBeDefined();
+        expect(calls[0].config).not.toHaveProperty("cancelToken");
+    });
+
+    test("passes a signal in the config on as is", async () => {
+        const { instance, calls } = recordingInstance({ ok: true });
+        setAxiosInstance(instance);
+        const controller = new AbortController();
+
+        await useAsyncAxios("/x", { signal: controller.signal });
+
+        expect(calls[0].config.signal).toBe(controller.signal);
     });
 });
 

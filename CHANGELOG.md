@@ -10,6 +10,13 @@ Breaking changes
   - `ApiErrors` is renamed `ApiResponseErrors`; `ApiMessage`, `ApiError`, `ApiResponseInterface`, `ApiSuccessResponseInterface` and `ApiErrorResponseInterface` are removed
 - useErrorResponse / useAxios: a `@qnx/response` error body (one with a string `errorCode`) now fills `eResponse` / `errorResponse` at any status other than 401, such as 403, 404, 409, 429 or 500, instead of throwing / setting `error`. 400 and 422 still fill it whatever the body
 - objectToQueryString: `null`, `undefined`, `""`, `NaN` and invalid dates are left out, as `objectToFormData` already does, instead of being sent as `key=` (or `key=NaN`). Both helpers now share one walker, so they can't drift apart again
+- useAxios: aborts through an `AbortController` `signal` instead of an axios `CancelToken`, which axios deprecated. A `signal` in the config also aborts the request, and a `cancelToken` in the config is passed on as is. A custom adapter or mock that only listens to `config.cancelToken` no longer sees `abort()`; listen to `config.signal`
+- useAsyncAxios: no longer sends a `cancelToken` nobody could cancel when none is given
+
+Deprecations
+
+- useAsyncAxios: `option.cancelToken`. Pass `{ signal }` in the request config
+- `cancelToken` (axios's `CancelToken`, re-exported). Use an `AbortController`
 
 Bugs
 
