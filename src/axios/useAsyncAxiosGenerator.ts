@@ -1,8 +1,8 @@
-import { useAsyncAxios } from "./useAsyncAxios";
+import { captureAxiosInstance } from "./instance";
 
 import { isRecord } from "../isRecord";
 
-import type { GenericAbortSignal } from "axios";
+import type { AxiosInstance, GenericAbortSignal } from "axios";
 import type { RequestConfig } from "./useAsyncAxios";
 
 /**
@@ -88,11 +88,24 @@ const checkPage = (page: number): number => {
  * in `onUnmounted`. The request in flight, or the next one after `delay`, then rejects
  * with axios's `CanceledError`.
  *
+ * Uses the instance the app provided when called where `inject()` works, such as in
+ * `setup`, even if the pages are read later; otherwise the global one.
+ *
  * @typeParam T - Shape of a single page response body.
  */
-export async function* useAsyncAxiosGenerator<T = unknown>(
+export function useAsyncAxiosGenerator<T = unknown>(
     url: string,
     options: UseAsyncAxiosGeneratorOptions<T> = {}
+): AsyncGenerator<T, void, number | undefined> {
+    // Captured now: a generator's body only runs at the first .next(), usually after an
+    // await, where inject() no longer works.
+    return pages(url, options, captureAxiosInstance());
+}
+
+async function* pages<T>(
+    url: string,
+    options: UseAsyncAxiosGeneratorOptions<T>,
+    axiosInstance: () => AxiosInstance
 ): AsyncGenerator<T, void, number | undefined> {
     const {
         params,
@@ -113,10 +126,11 @@ export async function* useAsyncAxiosGenerator<T = unknown>(
     while (!dataFinished) {
         let response: T;
         try {
-            response = await useAsyncAxios<T>(url, {
+            const res = await axiosInstance()<T>(url, {
                 ...config,
                 params: { page_size: pageSize, ...params, page }
             });
+            response = res.data;
         } catch (e: unknown) {
             throw e instanceof Error ? e : new Error(String(e), { cause: e });
         }

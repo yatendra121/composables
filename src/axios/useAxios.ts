@@ -1,6 +1,6 @@
 import { getCurrentScope, isRef, onScopeDispose, ref, shallowRef, toValue, watch } from "vue";
 import axios from "axios";
-import { getAxiosInstance } from "./instance";
+import { captureAxiosInstance } from "./instance";
 import { readErrorResponse } from "./errorResponse";
 import { isServerRendering } from "./ssr";
 
@@ -97,6 +97,9 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
     options: UseAxiosOptions = {}
 ): UseAxiosReturn<T, E> {
     const { immediate = true, abortOnUnmount = true, ...config } = options;
+    // The app's own instance, if it provided one: execute() often runs later, from an
+    // event handler or a watcher, where inject() no longer works.
+    const axiosInstance = captureAxiosInstance();
 
     // Shallow: a response body is replaced, not edited, and a deep ref would wrap every
     // object in it in a proxy, so `data.value` would no longer be the body `execute()`
@@ -149,7 +152,7 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
         let request: Promise<{ data: T }>;
         let sent = true;
         try {
-            request = getAxiosInstance()<T>(toValue(url), { ...merged, signal: controller.signal });
+            request = axiosInstance()<T>(toValue(url), { ...merged, signal: controller.signal });
         } catch (e: unknown) {
             sent = false;
             request = Promise.reject(e);

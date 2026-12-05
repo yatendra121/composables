@@ -12,6 +12,9 @@ export type RequestConfig = Omit<RawAxiosRequestConfig, "url">;
  * Sends a request and resolves with the response body. Rejects with axios's error. To
  * cancel it, pass an `AbortController`'s `signal` in the config.
  *
+ * Uses the instance the app provided when called where `inject()` works, such as in
+ * `setup` or `onServerPrefetch` before any `await`; otherwise the global one.
+ *
  * @typeParam T - The response body.
  */
 export async function useAsyncAxios<T = unknown>(
