@@ -28,8 +28,7 @@ jobs:
 
             - name: Install pnpm
               uses: pnpm/action-setup@v4
-              with:
-                  version: 10.10.0
+              # Version comes from packageManager in package.json.
 
             - name: Set node version to ${{ matrix.node }}
               uses: actions/setup-node@v4
