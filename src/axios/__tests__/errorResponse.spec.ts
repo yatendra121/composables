@@ -1,7 +1,7 @@
 import { describe, test, expect, expectTypeOf, vi, beforeEach, afterEach } from "vitest";
 import type { ApiErrorResponseValue } from "@qnx/client";
 import type { AxiosError } from "axios";
-import { readErrorResponse, setHandleUnauthenticated } from "../errorResponse";
+import { readErrorResponse, onUnauthenticated } from "../errorResponse";
 
 /** Build a minimal AxiosError carrying a server response. */
 function responseError<T>(status: number, data: T, message = "request failed"): AxiosError<T> {
@@ -22,7 +22,7 @@ describe("readErrorResponse", () => {
         // tests don't leak state through the module-level handler.
         vi.spyOn(console, "log").mockImplementation(() => {});
         vi.spyOn(console, "error").mockImplementation(() => {});
-        setHandleUnauthenticated(() => {});
+        onUnauthenticated(() => {});
     });
 
     afterEach(() => {
@@ -52,7 +52,7 @@ describe("readErrorResponse", () => {
 
     test("invokes the unauthenticated handler on 401 and leaves the body empty", () => {
         const handler = vi.fn();
-        setHandleUnauthenticated(handler);
+        onUnauthenticated(handler);
 
         const { status, data } = readErrorResponse(responseError(401, { x: 1 }));
 
@@ -63,7 +63,7 @@ describe("readErrorResponse", () => {
 
     test("supports an async unauthenticated handler on 401", () => {
         const handler = vi.fn(async () => {});
-        setHandleUnauthenticated(handler);
+        onUnauthenticated(handler);
 
         readErrorResponse(responseError(401, {}));
 
@@ -73,7 +73,7 @@ describe("readErrorResponse", () => {
     test("a rejecting async handler is logged, not left unhandled", async () => {
         const failure = new Error("redirect failed");
         const errorSpy = vi.spyOn(console, "error");
-        setHandleUnauthenticated(() => Promise.reject(failure));
+        onUnauthenticated(() => Promise.reject(failure));
 
         const { status } = readErrorResponse(responseError(401, {}));
         await new Promise((resolve) => setTimeout(resolve, 0));
@@ -84,7 +84,7 @@ describe("readErrorResponse", () => {
 
     test("a throwing handler doesn't replace the 401 result", () => {
         const errorSpy = vi.spyOn(console, "error");
-        setHandleUnauthenticated(() => {
+        onUnauthenticated(() => {
             throw new Error("boom");
         });
 
@@ -103,8 +103,8 @@ describe("readErrorResponse", () => {
     test("replacing the handler means only the latest one runs", () => {
         const first = vi.fn();
         const second = vi.fn();
-        setHandleUnauthenticated(first);
-        setHandleUnauthenticated(second);
+        onUnauthenticated(first);
+        onUnauthenticated(second);
 
         readErrorResponse(responseError(401, {}));
 
@@ -126,7 +126,7 @@ describe("readErrorResponse", () => {
 
     test("a 401 with an error body calls the handler and leaves the body empty", () => {
         const handler = vi.fn();
-        setHandleUnauthenticated(handler);
+        onUnauthenticated(handler);
 
         const { data } = readErrorResponse(
             responseError(401, { errorCode: "unauthenticated", message: "Unauthenticated" })

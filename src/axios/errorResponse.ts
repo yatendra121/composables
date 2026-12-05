@@ -4,12 +4,15 @@ import type { AxiosError } from "axios";
 
 type Handler = () => void | Promise<void>;
 
-let onUnauthenticated: Handler = () =>
-    console.warn("[@qnx/composables] 401 received; register a handler with setHandleUnauthenticated");
+let unauthenticatedHandler: Handler = () =>
+    console.warn("[@qnx/composables] 401 received; register a handler with onUnauthenticated()");
 
-/** Sets what runs when a request gets a 401, such as a redirect to the login page. */
-export const setHandleUnauthenticated = (handler: Handler) => {
-    onUnauthenticated = handler;
+/**
+ * Sets what runs when a request gets a 401, such as a redirect to the login page. There is
+ * one handler for the whole app: a later call replaces the earlier one.
+ */
+export const onUnauthenticated = (handler: Handler): void => {
+    unauthenticatedHandler = handler;
 };
 
 // A failing handler must not replace the request's own outcome, or reject unobserved.
@@ -31,7 +34,7 @@ export interface ErrorResponse<T> {
 
 /**
  * Reads a failed request's status and error body:
- * - 401: runs the handler set by `setHandleUnauthenticated`; `data` is undefined
+ * - 401: runs the handler set by `onUnauthenticated`; `data` is undefined
  * - a `@qnx/response` error body (it has a string `errorCode`), at any other status:
  *   `data` is the body, so 403, 404, 409 and 429 messages and field errors are readable
  * - 400 or 422 with any other body: `data` is the body, for APIs without an `errorCode`
@@ -54,7 +57,7 @@ export function readErrorResponse<T>(e: unknown): ErrorResponse<T> {
 
     let data: T | undefined;
     if (response.status === 401) {
-        runHandler(onUnauthenticated);
+        runHandler(unauthenticatedHandler);
     } else if ([400, 422].includes(response.status) || isApiErrorResponse(response.data)) {
         data = response.data;
     } else {
