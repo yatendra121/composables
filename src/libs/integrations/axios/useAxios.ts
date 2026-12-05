@@ -5,6 +5,7 @@ import useErrorResponse from "./useErrorResponse";
 import { objectToQueryString } from "../../core/form";
 
 import type { Ref } from "vue";
+import type { ApiErrorResponseValue } from "@qnx/client";
 import type {
     AxiosInstance,
     Cancel,
@@ -68,7 +69,12 @@ export interface UseAxiosOptions {
     abortOnUnmount?: boolean;
 }
 
-export function useAxios<T = any, E = any>(
+/**
+ * @typeParam T - The response body.
+ * @typeParam E - The error body in `errorResponse`. Defaults to the `@qnx/response` error
+ * body; pass your own for an API that sends something else.
+ */
+export function useAxios<T = any, E = ApiErrorResponseValue>(
     url: string,
     args: RawAxiosRequestConfig = {},
     options: UseAxiosOptions = {}

@@ -13,6 +13,7 @@ Breaking changes
 - useAxios: aborts through an `AbortController` `signal` instead of an axios `CancelToken`, which axios deprecated. A `signal` in the config also aborts the request, and a `cancelToken` in the config is passed on as is. A custom adapter or mock that only listens to `config.cancelToken` no longer sees `abort()`; listen to `config.signal`
 - useAsyncAxios: no longer sends a `cancelToken` nobody could cancel when none is given
 - useAxios: a request still pending when the component (or effect scope) that called `useAxios` unmounts is aborted, so it no longer runs on and writes into refs nobody reads. Pass `{ abortOnUnmount: false }` as the third argument to keep the old behaviour
+- useAxios: the error body type `E` defaults to `ApiErrorResponseValue` instead of `any`, so `errorResponse` is typed. Code that read fields the type doesn't list gets `unknown` for them; pass your own type, as in `useAxios<User, MyError>()`
 
 Deprecations
 

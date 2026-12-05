@@ -195,7 +195,7 @@ A request still pending when its component unmounts is aborted. Pass `{ abortOnU
 | Returned Ref / Method | Type              | Description                           |
 | --------------------- | ----------------- | ------------------------------------- |
 | `response`            | `Ref<T>`          | Reactive response data                |
-| `errorResponse`       | `Ref<E>`          | Error body: a `@qnx/response` error of any status, or any 400/422 body |
+| `errorResponse`       | `Ref<E>`          | Error body: a `@qnx/response` error of any status, or any 400/422 body. `E` defaults to `ApiErrorResponseValue` |
 | `error`               | `Ref<Error>`      | Any other failure (no response, or a 5xx/403/404 body that isn't an API error), with the axios error as `cause` |
 | `isLoading`           | `Ref<boolean>`    | `true` while the request is in flight |
 | `isFinished`          | `Ref<boolean>`    | `true` once the request completes     |

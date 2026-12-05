@@ -1,6 +1,7 @@
-import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, test, expect, expectTypeOf, vi, beforeEach, afterEach } from "vitest";
 import axios from "axios";
 import { createApp, effectScope, h } from "vue";
+import type { ApiErrorResponseValue } from "@qnx/client";
 import type { AxiosInstance } from "axios";
 import {
     setAxiosInstance,
@@ -155,6 +156,16 @@ describe("useAxios", () => {
 
         expect(errorResponse.value).toEqual(body);
         expect(error.value).toBeUndefined();
+    });
+
+    test("types errorResponse as a @qnx/response error body by default", () => {
+        setAxiosInstance(rejectingInstance({ message: "x" }));
+
+        const { errorResponse } = useAxios("/x");
+        const custom = useAxios<unknown, { detail: string }>("/x");
+
+        expectTypeOf(errorResponse.value).toEqualTypeOf<ApiErrorResponseValue | undefined>();
+        expectTypeOf(custom.errorResponse.value).toEqualTypeOf<{ detail: string } | undefined>();
     });
 
     test.each([
