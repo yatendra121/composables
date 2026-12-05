@@ -44,6 +44,13 @@ Bugs
 - useAsyncAxiosGenerator: a `total` that isn't a number or a numeric string, such as an object, counts as no total instead of being compared as is
 - readErrorResponse: a rejection whose `response` has no numeric `status` is treated as having no response, and a missing `statusText` reads as `""`
 - useAxios: a non-`Error` value thrown while reading a failure is wrapped in an `Error` before it reaches `error`
+- useAxios: a URL getter that throws, such as `` () => `/users/${user.value.id}` `` before `user` has loaded, or an axios instance that throws synchronously, no longer makes `useAxios` / `execute()` throw and leave `isLoading` stuck at `true`. The error lands in `error` as is, and a getter URL fetches once the data it reads arrives
+- useAxios: a request cancelled through the caller's own `signal` or `cancelToken` sets `isAborted`, as `abort()` does
+- onUnauthenticated: while an async handler is running, further 401s don't run it again, so several requests failing at once when a session expires redirect once, and a handler whose own logout request gets a 401 no longer runs itself in a loop. A synchronous handler still runs for every 401
+- objectToFormData / objectToQueryString: functions and symbols are left out instead of being sent as their source code (`onChange=()%20%3D%3E...`), as `JSON.stringify` does
+- objectToFormData / objectToQueryString: an object that contains itself throws a `TypeError` naming the key instead of overflowing the stack
+- objectToFormData / objectToQueryString: `null` or `undefined`, such as a form that hasn't loaded, gives an empty result instead of throwing
+- useAsyncAxiosGenerator: a `page` or `.next(page)` that isn't a whole number from 1 (0, a negative, a fraction, `NaN`) rejects with a `RangeError`. Page 0 used to request one page too many, and `NaN` never stopped on the total
 - useAsyncAxiosGenerator: aborting the `signal` cuts a `delay` short instead of waiting it out before the next request is cancelled, and the timer and abort listener are removed after each delay
 - useAxios: requests go through the axios instance set when they are sent, not the one set when `useAxios` ran, so `execute()` after a later `setAxiosInstance()` uses the new instance, as `useAsyncAxios` already did
 - objectToFormData / objectToQueryString: a ref, at the top or nested (`{ name }` with `const name = ref('')`), is read through instead of sending the ref's internals (`name[__v_isRef]=true`, `name[_value]=...`)

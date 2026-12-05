@@ -71,6 +71,8 @@ npm install axios vue
 
 Transforms a plain object into a `FormData` instance. Handles nested objects, `Date`, `File`, and `Blob` values recursively. Refs are read through, so a `reactive()` form, a `ref()` holding one, or an object of refs all work.
 
+Both form helpers leave out `null`, `undefined`, `""`, `NaN`, functions and symbols, and send `0` and `false`. `null` or `undefined` as the whole input gives an empty result. An object that contains itself throws a `TypeError` naming the key, as `JSON.stringify` does.
+
 ```ts
 import { objectToFormData } from '@qnx/composables'
 
@@ -142,6 +144,8 @@ Pass a getter (or a ref) as the URL to send the request again whenever it change
 const props = defineProps<{ id: number }>()
 const { data: user } = useAxios<User>(() => `/users/${props.id}`)
 ```
+
+A getter that throws because its data hasn't loaded yet (`user.value.id` while `user` is `undefined`) puts the error in `error` and fetches once the data arrives.
 
 The refetching stops when the component unmounts. It needs a component (or `effectScope()`) to stop with, so called from an event handler or a plain module, a ref or getter URL is only read when a request is sent.
 
@@ -288,7 +292,7 @@ useAsyncAxiosGenerator<T>(url: string, options?: UseAsyncAxiosGeneratorOptions<T
 | --------------- | ------- | ----------- |
 | `params`        |         | Query params sent with every page, next to `page` and `page_size`. Sent as axios `params`, so they are encoded as in `useAxios` |
 | `pageSize`      | `10`    | Records per page, sent as `page_size`. Must be a positive number, or the first `.next()` rejects with a `RangeError` |
-| `page`          | `1`     | The page to start from. `.next(n)` jumps to page `n` |
+| `page`          | `1`     | The page to start from. `.next(n)` jumps to page `n`. Pages are whole numbers from 1; anything else rejects with a `RangeError` |
 | `delay`         | `0`     | Milliseconds to wait between pages |
 | `getTotalCount` |         | Reads the total record count from a page |
 
@@ -316,6 +320,8 @@ onUnauthenticated(fn: () => unknown): () => void
 ```
 
 The handler's return value is ignored, so `onUnauthenticated(() => router.push('/login'))` type-checks.
+
+While an async handler is running, further 401s don't run it again, so requests failing together redirect once. Return its promise (`async () => { await logout(); router.push('/login') }`) to get this.
 
 Returns a function that removes the handler. Called outside a component, it sets the app-wide handler, and a later call replaces it. Called in a component, the handler applies while that component is mounted, over the app-wide one, and is removed when it unmounts.
 
