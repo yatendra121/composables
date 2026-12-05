@@ -29,6 +29,12 @@ const scopedHandlers: Handler[] = [];
  *   one, and is removed when it unmounts, so it never outlives the router or store it
  *   uses. With several, the latest still mounted runs.
  * - In a component rendered on the server it does nothing: the server never unmounts it.
+ *
+ * @example
+ * ```ts
+ * // main.ts
+ * onUnauthenticated(() => router.push('/login'))
+ * ```
  */
 export const onUnauthenticated = (handler: () => unknown): (() => void) => {
     // A wrapper, so the same function registered twice is two entries, each removed once.
@@ -121,6 +127,16 @@ type KnownOr<T> = 0 extends 1 & T
  * A typed `AxiosError<Body>` infers the body type; an untyped one, such as what
  * `axios.isAxiosError(e)` narrows to, gets the `@qnx/response` error body. Anything else, such as the `unknown` of
  * a `catch (e)`, is accepted too: an interceptor or adapter can reject with any value.
+ *
+ * @example
+ * ```ts
+ * try {
+ *   await useAsyncAxios('/users', { method: 'POST', data: form })
+ * } catch (e) {
+ *   const { status, data } = readErrorResponse(e)
+ *   if (status === 422) fieldErrors.value = data?.errors ?? {}
+ * }
+ * ```
  */
 export function readErrorResponse<T>(error: AxiosError<T>): ErrorResponse<KnownOr<T>>;
 export function readErrorResponse<T = ApiErrorResponseValue>(error: unknown): ErrorResponse<T>;

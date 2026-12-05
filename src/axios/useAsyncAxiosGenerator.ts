@@ -92,6 +92,18 @@ const checkPage = (page: number): number => {
  * `setup`, even if the pages are read later; otherwise the global one.
  *
  * @typeParam T - Shape of a single page response body.
+ *
+ * @example
+ * ```ts
+ * // Every page of { data: User[], total: number }, 50 at a time
+ * for await (const page of useAsyncAxiosGenerator<UserPage>('/users', { pageSize: 50 })) {
+ *   users.push(...page.data)
+ * }
+ *
+ * // Or one page per click
+ * const pages = useAsyncAxiosGenerator<UserPage>('/users')
+ * const { value: page } = await pages.next()
+ * ```
  */
 export function useAsyncAxiosGenerator<T = unknown>(
     url: string,

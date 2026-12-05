@@ -16,6 +16,15 @@ export type RequestConfig = Omit<RawAxiosRequestConfig, "url">;
  * `setup` or `onServerPrefetch` before any `await`; otherwise the global one.
  *
  * @typeParam T - The response body.
+ *
+ * @example
+ * ```ts
+ * try {
+ *   const user = await useAsyncAxios<User>('/users', { method: 'POST', data: { name } })
+ * } catch (e) {
+ *   const { status, data } = readErrorResponse(e) // 422, { errors: { name: [...] } }
+ * }
+ * ```
  */
 export async function useAsyncAxios<T = unknown>(
     url: string,

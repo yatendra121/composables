@@ -79,6 +79,12 @@ const toObject = (input: unknown): object => {
  * Converts an object, or a ref holding one, to `FormData`. With a `prefix`, top-level
  * keys are nested under it (`user[name]`). `null` or `undefined`, such as a form that
  * hasn't loaded, gives an empty `FormData`.
+ *
+ * @example
+ * ```ts
+ * objectToFormData({ name: 'Ann', avatar: file, tags: ['a'] })
+ * // name=Ann, avatar=<file>, tags[0]=a
+ * ```
  */
 export const objectToFormData = (obj: object | null | undefined, prefix?: string): FormData => {
     const fd = new FormData();
@@ -90,6 +96,12 @@ export const objectToFormData = (obj: object | null | undefined, prefix?: string
  * Converts an object, or a ref holding one, to a URL-encoded query string, without a
  * leading `?`. With a `prefix`, top-level keys are nested under it (`filter[status]=1`).
  * `null` or `undefined` gives `""`.
+ *
+ * @example
+ * ```ts
+ * objectToQueryString({ search: 'jo', filter: { status: 1 } })
+ * // "search=jo&filter%5Bstatus%5D=1", that is search=jo&filter[status]=1
+ * ```
  */
 export const objectToQueryString = (obj: object | null | undefined, prefix?: string): string => {
     const pairs: string[] = [];

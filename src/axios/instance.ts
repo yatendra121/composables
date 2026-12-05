@@ -48,6 +48,15 @@ export const captureAxiosInstance = (): (() => AxiosInstance) => {
  * your own instance when you need interceptors.
  *
  * On a server it is shared by every request; use `provideAxiosInstance` for one per request.
+ *
+ * @example
+ * ```ts
+ * const api = setAxiosInstance({ baseURL: '/api' })
+ * api.interceptors.request.use((config) => {
+ *   config.headers.Authorization = `Bearer ${token}`
+ *   return config
+ * })
+ * ```
  */
 export const setAxiosInstance = (instanceOrConfig: AxiosInstance | CreateAxiosDefaults): AxiosInstance => {
     globalInstance = toInstance(instanceOrConfig);

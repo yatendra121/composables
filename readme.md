@@ -1,63 +1,50 @@
 # @qnx/composables
 
-@qnx/composables is a collection of Vue composition utilities for building reactive, data-driven applications. It provides core form helpers and Axios-based request composables with built-in error handling.
+Vue composables for calling an API with axios, plus helpers to turn objects into `FormData` or query strings. Requests keep their state in refs, cancel themselves when a component unmounts, and read [`@qnx/response`](https://github.com/yatendra121/qnx) error bodies for you.
 
 ## 📑 Table of Contents
 
 - [Features](#-features)
 - [Installation](#-installation)
-- [Usage](#-usage)
-  - [Core Utilities](#core-utilities)
-    - [objectToFormData](#objecttoformdata)
-    - [objectToQueryString](#objecttoquerystring)
-    - [Response helpers](#response-helpers)
-  - [Axios Integration](#axios-integration)
-    - [setAxiosInstance](#setaxiosinstance)
-    - [provideAxiosInstance](#provideaxiosinstance)
-    - [useAxios](#useaxios)
-    - [useAsyncAxios](#useasyncaxios)
-    - [useAsyncAxiosGenerator](#useasyncaxiosgenerator)
-    - [readErrorResponse](#readerrorresponse)
-    - [onUnauthenticated](#onunauthenticated)
+- [Quick start](#-quick-start)
+- [Axios composables](#-axios-composables)
+  - [useAxios](#useaxios)
+  - [useAsyncAxios](#useasyncaxios)
+  - [useAsyncAxiosGenerator](#useasyncaxiosgenerator)
+  - [readErrorResponse](#readerrorresponse)
+  - [onUnauthenticated](#onunauthenticated)
+  - [setAxiosInstance, provideAxiosInstance, getAxiosInstance](#setaxiosinstance-provideaxiosinstance-getaxiosinstance)
+- [Form helpers](#-form-helpers)
+  - [objectToFormData](#objecttoformdata)
+  - [objectToQueryString](#objecttoquerystring)
+- [Response helpers](#-response-helpers)
+- [TypeScript](#-typescript)
 - [Server-side rendering and other environments](#-server-side-rendering-and-other-environments)
   - [One copy of Vue](#one-copy-of-vue)
-- [API Reference](#-api-reference)
-  - [Core Utilities](#core-utilities-1)
-  - [Axios Composables](#axios-composables)
 - [Upgrading from 0.8](#-upgrading-from-08)
 - [Contributing](#-contributing)
 - [License](#-license)
 
 ## 🚀 Features
 
-| Feature                    | Description                                                    |
-| -------------------------- | -------------------------------------------------------------- |
-| 📦 Form Utilities          | Convert objects to `FormData` or query strings with ease       |
-| ⚡ Reactive Requests       | `useAxios` returns reactive refs for data, loading, errors     |
-| 🔄 Async Support           | `useAsyncAxios` for promise-based request handling             |
-| 📄 Paginated Generator     | `useAsyncAxiosGenerator` for cursor/page-based data fetching   |
-| 🚫 Built-in Error Handling | Reads `@qnx/response` error bodies and handles 401 for you     |
-| 🧠 TypeScript-First        | Fully typed API with excellent IntelliSense support            |
+| Feature | Description |
+| --- | --- |
+| ⚡ Reactive requests | `useAxios` keeps the body, errors and loading state in refs, and refetches when a reactive URL changes |
+| 🧹 Cleans up after itself | A request still in flight is aborted when its component unmounts or its URL changes |
+| 🔄 Promise requests | `useAsyncAxios` for a one-off request you `await` |
+| 📄 Pagination | `useAsyncAxiosGenerator` walks a paged list one page at a time |
+| 🚫 Error handling | Field errors from 400/422 and `@qnx/response` error bodies land in `errorData`; a 401 runs your `onUnauthenticated` handler |
+| 📦 Form helpers | Convert objects, including `reactive()` forms, to `FormData` or a query string |
+| 🧠 Typed | Typed bodies and errors, with `unknown` instead of `any` by default |
 
 ## 📦 Installation
 
-Install @qnx/composables via [npm](https://www.npmjs.com/), [yarn](https://yarnpkg.com/), [pnpm](https://pnpm.io/), or [bun](https://bun.sh/):
-
 ```bash
-# Using npm
 npm install @qnx/composables
-
-# Using yarn
-yarn add @qnx/composables
-
-# Using pnpm
-pnpm install @qnx/composables
-
-# Using bun
-bun install @qnx/composables
+# or: yarn add / pnpm add / bun add @qnx/composables
 ```
 
-#### Peer Dependencies
+#### Peer dependencies
 
 Both are optional, depending on the features you use:
 
@@ -73,153 +60,427 @@ The form helpers and response helpers in `@qnx/composables` need neither, so the
 There are two entry points: `@qnx/composables` for the form and response helpers, and `@qnx/composables/axios` for the composables. Import what you use by name, and your bundler leaves out the rest:
 
 ```ts
+import { objectToFormData } from '@qnx/composables'
 import { useAxios } from '@qnx/composables/axios'
 ```
 
 The package ships ES modules only. `require()` loads them too on Node 20.19 or later, so a CommonJS app or test runner can use it, and gets the same copy `import` does: an instance set through one is the one the other uses. In a CommonJS TypeScript project, set `"module": "nodenext"` (TypeScript 5.8+) or `"node20"` (TypeScript 5.9+); `"node16"` assumes a Node that can't `require()` ES modules and reports an error.
 
-## 💡 Usage
+## ⚡ Quick start
 
-### Core Utilities
-
-#### objectToFormData
-
-Transforms a plain object into a `FormData` instance. Handles nested objects, `Date`, `File`, and `Blob` values recursively. Refs are read through, so a `reactive()` form, a `ref()` holding one, or an object of refs all work.
-
-Both form helpers leave out `null`, `undefined`, `""`, `NaN`, functions and symbols, and send `0` and `false`. `null` or `undefined` as the whole input gives an empty result. An object that contains itself throws a `TypeError` naming the key, as `JSON.stringify` does.
+Point the composables at your API once, at startup:
 
 ```ts
-import { objectToFormData } from '@qnx/composables'
+// main.ts
+import { createApp } from 'vue'
+import { onUnauthenticated, setAxiosInstance } from '@qnx/composables/axios'
+import App from './App.vue'
+import router from './router'
 
-const formData = objectToFormData({
-  name: 'foo',
-  profileImage: fileObject // File or Blob
-})
+setAxiosInstance({ baseURL: '/api' })
+onUnauthenticated(() => router.push('/login'))
+
+createApp(App).use(router).mount('#app')
 ```
 
-#### objectToQueryString
+Then fetch in any component:
 
-Converts an object into a URL-encoded query string, including support for nested objects. Like `objectToFormData`, it reads refs through; inside a `computed`, it tracks the reactive values it reads.
-
-```ts
-import { objectToQueryString } from '@qnx/composables'
-
-const queryString = objectToQueryString({
-  name: 'foo',
-  address: 'bar'
-})
-// => "name=foo&address=bar"
-```
-
-#### Response helpers
-
-Everything [`@qnx/client`](https://github.com/yatendra121/qnx/tree/main/packages/client) 1.0 exports is re-exported: `ApiResponse`, `ApiSuccessResponse`, `ApiErrorResponse`, `isApiErrorResponse` and the body types.
-
-```ts
-import { ApiErrorResponse, isApiErrorResponse } from '@qnx/composables'
-
-if (isApiErrorResponse(body)) form.setErrors(new ApiErrorResponse(body).getErrors())
-```
-
-### Axios Integration
-
-Import from the `@qnx/composables/axios` sub-path:
-
-#### setAxiosInstance
-
-Every composable sends its requests through one axios instance. Set it once, at startup:
-
-```ts
-import { setAxiosInstance } from '@qnx/composables/axios'
-
-const api = setAxiosInstance({ baseURL: '/api' })
-
-// It returns the instance, for interceptors:
-api.interceptors.request.use((config) => {
-  config.headers.Authorization = `Bearer ${token}`
-  return config
-})
-```
-
-You can also pass an instance you created yourself: `setAxiosInstance(axios.create({ ... }))`.
-
-#### provideAxiosInstance
-
-Gives one app its own instance, which its components use instead of the global one. On a server, where each request creates its own app, that gives each request its own instance, such as one that forwards the visitor's cookies:
-
-```ts
-import { provideAxiosInstance } from '@qnx/composables/axios'
-
-// In the server's request handler
-const app = createSSRApp(App)
-provideAxiosInstance(app, { baseURL: 'http://api.internal', headers: { cookie: req.headers.cookie } })
-const html = await renderToString(app)
-```
-
-The composables look for it where `inject()` works: in `setup`, in a lifecycle hook such as `onServerPrefetch`, or in `app.runWithContext()`. `useAxios` and `useAsyncAxiosGenerator` keep the instance they found, so `execute()` from an event handler and pages read later use it too. `useAsyncAxios` looks when it is called, so call it before any `await`; after one, it uses the global instance. To give part of an app its own instance, `provide(axiosInstanceKey, instance)` in a component.
-
-#### useAxios
-
-Returns reactive refs for the response body, its loading state and errors. The request is sent right away:
-
-```ts
+```vue
+<script setup lang="ts">
 import { useAxios } from '@qnx/composables/axios'
 
-const { data: users, isLoading, errorData } = useAxios<User[]>('/users')
+interface User {
+  id: number
+  name: string
+}
+
+const { data: users, isLoading, error } = useAxios<User[]>('/users')
+</script>
+
+<template>
+  <p v-if="isLoading">Loading…</p>
+  <p v-else-if="error">Couldn't load the users.</p>
+  <ul v-else>
+    <li v-for="user in users" :key="user.id">{{ user.name }}</li>
+  </ul>
+</template>
 ```
 
-Pass a getter (or a ref) as the URL to send the request again whenever it changes. A request still in flight for the old URL is cancelled, so its answer never replaces the new one:
+## 🔌 Axios composables
+
+All of these are imported from `@qnx/composables/axios`. Each takes the URL first, then a config: axios's own request config (`method`, `data`, `params`, `headers`, `signal`, …), without `url`, plus any options of the composable's own.
+
+### useAxios
+
+Sends a request and keeps its state in refs. Use it in a component's `setup` for data the component shows.
 
 ```ts
+useAxios<T = unknown, E = ApiErrorResponseValue>(
+  url: MaybeRefOrGetter<string>,
+  options?: UseAxiosOptions
+): UseAxiosReturn<T, E>
+```
+
+**Parameters**
+
+| Parameter | Description |
+| --- | --- |
+| `url` | A string, or a ref or getter returning one, such as `` () => `/users/${props.id}` ``. A ref or getter is watched: when it changes, the request is sent again |
+| `options.immediate` | Default `true`: send the request right away. With `false`, nothing is sent until you call `execute()` |
+| `options.abortOnUnmount` | Default `true`: abort a request still in flight when the component unmounts. Set `false` for a save that should finish after the user leaves the page |
+| `options.*` | Any other axios request config, such as `method`, `data`, `params` or `headers`, sent with every request |
+
+**Returns** an object of refs and functions. Destructure it, as in the examples: refs inside a plain object aren't unwrapped in templates, so `v-if="req.isLoading"` would always be true.
+
+| Name | Type | Description |
+| --- | --- | --- |
+| `data` | `ShallowRef<T \| undefined>` | The response body of the last successful request |
+| `errorData` | `ShallowRef<E \| undefined>` | The error body of a 400 or 422, or of any status when it is a `@qnx/response` error body (see [`readErrorResponse`](#readerrorresponse)) |
+| `error` | `ShallowRef<Error \| undefined>` | Any other failure, such as a network error or a 500 page. The axios error is its `cause` |
+| `isLoading` | `Readonly<Ref<boolean>>` | `true` while a request is in flight |
+| `isFinished` | `Readonly<Ref<boolean>>` | `true` once a request has completed, failed or been aborted |
+| `isAborted` | `Readonly<Ref<boolean>>` | `true` if the last request was aborted |
+| `execute(config?)` | `(config?) => Promise<T \| undefined>` | Sends the request (again). `config` is merged over `options`. Resolves with the body, or `undefined` if the request failed or was aborted; it never rejects |
+| `abort(message?)` | `(message?: string) => void` | Aborts the request in flight |
+
+When a request starts, `error` and `errorData` are cleared; `data` keeps the previous body until the new one arrives.
+
+#### Load data
+
+```vue
+<script setup lang="ts">
+import { useAxios } from '@qnx/composables/axios'
+
+interface User {
+  id: number
+  name: string
+}
+
+const { data: user, isLoading, error, execute } = useAxios<User>('/me')
+</script>
+
+<template>
+  <p v-if="isLoading">Loading…</p>
+  <p v-else-if="error">
+    Something went wrong. <button @click="execute()">Try again</button>
+  </p>
+  <h1 v-else>Hello {{ user?.name }}</h1>
+</template>
+```
+
+#### Refetch when something changes
+
+Pass a getter (or a ref) as the URL, and the request is sent again whenever what it reads changes. The request for the old URL is aborted, so a slow answer can't replace a newer one:
+
+```vue
+<script setup lang="ts">
+import { useAxios } from '@qnx/composables/axios'
+
+interface User {
+  id: number
+  name: string
+}
+
 const props = defineProps<{ id: number }>()
+
 const { data: user } = useAxios<User>(() => `/users/${props.id}`)
+</script>
+
+<template>
+  <h1>{{ user?.name }}</h1>
+</template>
 ```
 
-A getter that throws because its data hasn't loaded yet (`user.value.id` while `user` is `undefined`) puts the error in `error` and fetches once the data arrives.
+Only the URL is watched; `params` and the rest of the config are read once. Put values that change into the URL, which [`objectToQueryString`](#objecttoquerystring) makes easy:
 
-The refetching stops when the component unmounts. It needs a component (or `effectScope()`) to stop with, so called from an event handler or a plain module, a ref or getter URL is only read when a request is sent.
+```vue
+<script setup lang="ts">
+import { ref } from 'vue'
+import { objectToQueryString } from '@qnx/composables'
+import { useAxios } from '@qnx/composables/axios'
 
-Destructure the result, as above: refs inside a plain object (`req.isLoading`) are not unwrapped in templates, so `v-if="req.isLoading"` would always be true.
+interface User {
+  id: number
+  name: string
+}
 
-`data` is a shallow ref: each response replaces it, but editing a field inside it doesn't trigger updates. To edit a response, copy it into your own `ref()` or `reactive()`, or assign a new object to `data.value`.
+const search = ref('')
+const page = ref(1)
 
-For a request that a user action sends, such as a form submit, pass `immediate: false` and call `execute()`. It resolves with the response body, or `undefined` if the request failed:
+const { data: users } = useAxios<User[]>(
+  () => `/users?${objectToQueryString({ search: search.value, page: page.value })}`
+)
+</script>
+
+<template>
+  <input v-model="search" placeholder="Search" />
+  <ul>
+    <li v-for="user in users" :key="user.id">{{ user.name }}</li>
+  </ul>
+  <button @click="page++">Next page</button>
+</template>
+```
+
+Each change sends a request, so with a text box you may want to debounce `search` first (VueUse's `refDebounced`, for example).
+
+The watching stops when the component unmounts. Outside a component (in a store or a plain module) a ref or getter URL is read each time a request is sent, but not watched.
+
+#### Submit a form
+
+For a request a user action sends, pass `immediate: false` and call `execute()`. Field errors from a 422 arrive in `errorData`:
+
+```vue
+<script setup lang="ts">
+import { reactive } from 'vue'
+import { useAxios } from '@qnx/composables/axios'
+
+interface User {
+  id: number
+  name: string
+  email: string
+}
+
+const form = reactive({ name: '', email: '' })
+
+const { execute, isLoading, errorData } = useAxios<User>('/users', {
+  method: 'POST',
+  immediate: false
+})
+
+const save = async () => {
+  const user = await execute({ data: form })
+  if (user) alert(`Created user #${user.id}`)
+}
+</script>
+
+<template>
+  <form @submit.prevent="save">
+    <input v-model="form.name" />
+    <small>{{ errorData?.errors?.name?.[0] }}</small>
+
+    <input v-model="form.email" />
+    <small>{{ errorData?.errors?.email?.[0] }}</small>
+
+    <button :disabled="isLoading">Save</button>
+  </form>
+</template>
+```
+
+#### Cancel a request
+
+`abort()` cancels the request in flight; `isAborted` becomes `true` and `data` keeps its previous value. You don't need it for unmounting or URL changes, which abort on their own.
 
 ```ts
-const { execute, isLoading, errorData } = useAxios<User>('/users', { method: 'POST', immediate: false })
+const { abort, isLoading } = useAxios('/reports/yearly')
 
-const onSubmit = async () => {
-  const user = await execute({ data: form })
-  if (user) router.push(`/users/${user.id}`)
-  // otherwise errorData.value?.errors has the field errors
+// e.g. from a Cancel button
+const cancel = () => abort()
+```
+
+#### Edit the response
+
+`data` is a shallow ref: a new response replaces it, but changing a field inside it doesn't update the page. To edit the data, copy it into your own state, or assign a new object:
+
+```ts
+const { data: user } = useAxios<User>('/me')
+
+const rename = (name: string) => {
+  if (user.value) user.value = { ...user.value, name }
 }
 ```
 
-#### useAsyncAxios
+#### TypeScript
 
-Promise-based request — awaits the response and returns the data directly.
+The first type argument is the response body, and the second the error body in `errorData`. Without them, `data` is `unknown` and `errorData` is the [`@qnx/response`](https://github.com/yatendra121/qnx) error body (`ApiErrorResponseValue`: `message`, `errorCode`, `errors`, …):
 
 ```ts
-import { useAsyncAxios } from '@qnx/composables/axios'
+const { data } = useAxios<User>('/me') // data: ShallowRef<User | undefined>
 
-const users = await useAsyncAxios<User[]>('/users')
+// An API that sends its own error shape
+const { errorData } = useAxios<User, { detail: string }>('/me')
+errorData.value?.detail // string | undefined
 ```
 
-#### useAsyncAxiosGenerator
+To wrap it in a composable of your own, type the result with `UseAxiosReturn`:
 
-An async generator for paginated data fetching. Yields one page at a time and advances when `.next()` is called.
+```ts
+import { toValue } from 'vue'
+import type { MaybeRefOrGetter } from 'vue'
+import { useAxios } from '@qnx/composables/axios'
+import type { UseAxiosReturn } from '@qnx/composables/axios'
+
+export function useUser(id: MaybeRefOrGetter<number>): UseAxiosReturn<User> {
+  return useAxios<User>(() => `/users/${toValue(id)}`)
+}
+```
+
+### useAsyncAxios
+
+Sends one request and returns a promise of the response body. Use it where you want to `await` the result: a store action, a route guard, a button handler, or an async `setup`.
+
+```ts
+useAsyncAxios<T = unknown>(url: string, config?: RequestConfig): Promise<T>
+```
+
+**Parameters**
+
+| Parameter | Description |
+| --- | --- |
+| `url` | The URL, a plain string |
+| `config` | The axios request config: `method`, `data`, `params`, `headers`, `signal`, … |
+
+**Returns** a promise that resolves with the response body and rejects with axios's error. Read the error with [`readErrorResponse`](#readerrorresponse).
+
+Unlike `useAxios`, it holds no state and isn't tied to a component: nothing is reactive, and nothing is aborted on unmount unless you pass a `signal`.
+
+```ts
+import { readErrorResponse, useAsyncAxios } from '@qnx/composables/axios'
+
+interface User {
+  id: number
+  name: string
+}
+
+export async function createUser(name: string) {
+  try {
+    const user = await useAsyncAxios<User>('/users', { method: 'POST', data: { name } })
+    return user.id
+  } catch (e) {
+    const { status, data } = readErrorResponse(e)
+    console.log(status, data?.errors) // 422 { name: ['The name is required.'] }
+  }
+}
+```
+
+In a Pinia store:
+
+```ts
+import { defineStore } from 'pinia'
+import { ref } from 'vue'
+import { useAsyncAxios } from '@qnx/composables/axios'
+
+export const useUserStore = defineStore('user', () => {
+  const user = ref<User>()
+
+  async function load() {
+    user.value = await useAsyncAxios<User>('/me')
+  }
+
+  return { user, load }
+})
+```
+
+To cancel it, pass an `AbortController`'s `signal`; the promise then rejects with axios's `CanceledError` (`axios.isCancel(e)` is `true`):
+
+```ts
+const controller = new AbortController()
+const report = useAsyncAxios('/reports/yearly', { signal: controller.signal })
+
+controller.abort()
+```
+
+### useAsyncAxiosGenerator
+
+Walks a paged list one page at a time. It returns an async generator: each `for await` turn, or each `.next()`, requests the next page.
+
+```ts
+useAsyncAxiosGenerator<T = unknown>(
+  url: string,
+  options?: UseAsyncAxiosGeneratorOptions<T>
+): AsyncGenerator<T, void, number | undefined>
+```
+
+**Parameters**
+
+| Parameter | Default | Description |
+| --- | --- | --- |
+| `url` | | The URL, a plain string |
+| `options.pageSize` | `10` | Records per page, sent as the `page_size` query param |
+| `options.page` | `1` | The page to start from, sent as `page` |
+| `options.params` | | Other query params sent with every page, such as `{ search: 'jo' }` |
+| `options.delay` | `0` | Milliseconds to wait between pages |
+| `options.getTotalCount` | | Reads the total record count from a page; see below |
+| `options.*` | | Any other axios request config, such as `headers` or `signal` |
+
+**Returns** an async generator. Each page is yielded as the response body (`T`), and nothing is requested until you ask for the first page.
+
+It stops by itself after the page that reaches the total record count, or after a page with no records. By default it reads the total from `body.total`, then `body.data.total`, which fits a `@qnx/response` list such as `{ data: [...], total: 42 }`. For another shape, pass `getTotalCount`; without a total, it stops only at an empty page.
+
+#### Load every page
 
 ```ts
 import { useAsyncAxiosGenerator } from '@qnx/composables/axios'
 
-for await (const page of useAsyncAxiosGenerator<UserPage>('/users', { params: { search: 'jo' } })) {
+interface UserPage {
+  data: User[]
+  total: number
+}
+
+const users: User[] = []
+
+for await (const page of useAsyncAxiosGenerator<UserPage>('/users', { pageSize: 50 })) {
   users.push(...page.data)
 }
 ```
 
-It isn't tied to a component. To stop it when one unmounts, pass a `signal`: the request in flight, or the next one, rejects with axios's `CanceledError`, and a `delay` is cut short:
+`break` out of the loop to stop early; no further page is requested.
+
+#### A "Load more" button
+
+Call `.next()` yourself to fetch one page per click:
+
+```vue
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import { useAsyncAxiosGenerator } from '@qnx/composables/axios'
+
+interface User {
+  id: number
+  name: string
+}
+interface UserPage {
+  data: User[]
+  total: number
+}
+
+const pages = useAsyncAxiosGenerator<UserPage>('/users', { pageSize: 20 })
+const users = ref<User[]>([])
+const total = ref<number>()
+const isLoading = ref(false)
+const hasMore = computed(() => total.value === undefined || users.value.length < total.value)
+
+const loadMore = async () => {
+  isLoading.value = true
+  const { value: page } = await pages.next()
+  if (page) {
+    users.value = [...users.value, ...page.data]
+    total.value = page.total
+  }
+  isLoading.value = false
+}
+
+loadMore()
+</script>
+
+<template>
+  <ul>
+    <li v-for="user in users" :key="user.id">{{ user.name }}</li>
+  </ul>
+  <button v-if="hasMore" :disabled="isLoading" @click="loadMore">Load more</button>
+</template>
+```
+
+`.next(n)` jumps to page `n` instead of the next one.
+
+#### Stop when the component unmounts
+
+The generator isn't tied to a component. To stop it on unmount, pass a `signal` and abort it; the page in flight rejects with axios's `CanceledError`:
 
 ```ts
+import axios from 'axios'
+import { onUnmounted } from 'vue'
+import { useAsyncAxiosGenerator } from '@qnx/composables/axios'
+
 const controller = new AbortController()
 onUnmounted(() => controller.abort())
 
@@ -232,34 +493,265 @@ try {
 }
 ```
 
-Breaking out of the loop stops it too: no further page is requested.
+#### A different response shape
 
-#### readErrorResponse
+`getTotalCount` is typed with your page type:
 
-Reads a failed request's status and error body. `useAxios` uses it for `errorData`; call it yourself after `useAsyncAxios`.
+```ts
+interface OrderPage {
+  items: Order[]
+  meta: { count: number }
+}
+
+const orders = useAsyncAxiosGenerator<OrderPage>('/orders', {
+  getTotalCount: (page) => page.meta.count
+})
+```
+
+### readErrorResponse
+
+Reads a failed request's status and error body. `useAxios` uses it to fill `errorData`; call it yourself in the `catch` of `useAsyncAxios` or of your own axios call.
+
+```ts
+readErrorResponse<T = ApiErrorResponseValue>(error: unknown): ErrorResponse<T>
+// ErrorResponse<T> = { status: number; statusText: string; data: T | undefined }
+```
+
+**Parameters:** `error`, what the request rejected with.
+
+**Returns** `{ status, statusText, data }`, or throws, depending on the response:
+
+| Response | Result |
+| --- | --- |
+| 401 | Runs the [`onUnauthenticated`](#onunauthenticated) handler; `data` is `undefined` |
+| 400 or 422 | `data` is the body, whatever its shape |
+| Any other status with a `@qnx/response` error body (one with a string `errorCode`), such as 403, 404 or 409 | `data` is the body |
+| Anything else, or no response at all | Throws an `Error` whose `cause` is the original error |
+
+Because it throws for errors it can't read, a network failure or a 500 page isn't mistaken for a validation error.
 
 ```ts
 import { readErrorResponse, useAsyncAxios } from '@qnx/composables/axios'
 
 try {
-  await useAsyncAxios('/users', { method: 'POST', data })
+  await useAsyncAxios('/users', { method: 'POST', data: form })
 } catch (e) {
-  const { status, data: body } = readErrorResponse(e) // throws again if there is no error body
-  form.setErrors(body?.errors ?? {})
+  const { status, data } = readErrorResponse(e)
+  if (status === 422) fieldErrors.value = data?.errors ?? {}
+  else alert(data?.message)
 }
 ```
 
-#### onUnauthenticated
+`data` is typed as the `@qnx/response` error body by default. Pass a type argument for another shape, or pass a typed `AxiosError<Body>` and it is inferred:
 
-Registers a global callback invoked automatically when a `401 Unauthorized` response is received.
+```ts
+const { data } = readErrorResponse<{ detail: string }>(e)
+data?.detail // string | undefined
+```
+
+### onUnauthenticated
+
+Sets what happens when a request gets a 401, typically sending the user to the login page.
+
+```ts
+onUnauthenticated(handler: () => unknown): () => void
+```
+
+**Parameters:** `handler`, called with no arguments; what it returns is ignored.
+
+**Returns** a function that removes the handler.
+
+Set it once for the whole app, at startup:
 
 ```ts
 import { onUnauthenticated } from '@qnx/composables/axios'
 
-onUnauthenticated(() => {
-  router.push('/login')
+onUnauthenticated(() => router.push('/login'))
+```
+
+Calling it again replaces the app-wide handler. If several requests get a 401 at once, a handler that returns a promise runs once, not once per request:
+
+```ts
+onUnauthenticated(async () => {
+  await auth.logout()
+  await router.push('/login')
 })
 ```
+
+Called in a component's `setup`, the handler applies only while that component is mounted, in place of the app-wide one, and is removed when it unmounts:
+
+```ts
+// In a checkout page: keep the cart and show a login dialog instead of leaving
+onUnauthenticated(() => {
+  showLoginDialog.value = true
+})
+```
+
+Until you set a handler, a 401 logs a warning.
+
+### setAxiosInstance, provideAxiosInstance, getAxiosInstance
+
+The composables send requests through one axios instance. These set and read it.
+
+```ts
+setAxiosInstance(instanceOrConfig: AxiosInstance | CreateAxiosDefaults): AxiosInstance
+provideAxiosInstance(app: App, instanceOrConfig: AxiosInstance | CreateAxiosDefaults): AxiosInstance
+getAxiosInstance(): AxiosInstance
+axiosInstanceKey: InjectionKey<AxiosInstance>
+```
+
+`setAxiosInstance` sets the instance for the whole app. Pass a config to have one created, or an instance you made. It returns the instance, so you can add interceptors:
+
+```ts
+import { setAxiosInstance } from '@qnx/composables/axios'
+
+const api = setAxiosInstance({ baseURL: '/api' })
+
+api.interceptors.request.use((config) => {
+  config.headers.Authorization = `Bearer ${auth.token}`
+  return config
+})
+```
+
+Without it, the composables use a plain `axios.create()`.
+
+`provideAxiosInstance` gives one app its own instance, which its components use instead. On a server, where each request creates its own app, this gives each request its own instance, such as one that forwards the visitor's cookies:
+
+```ts
+import { createSSRApp } from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { provideAxiosInstance } from '@qnx/composables/axios'
+
+// In the server's request handler
+const app = createSSRApp(App)
+provideAxiosInstance(app, { baseURL: 'http://api.internal', headers: { cookie: req.headers.cookie } })
+const html = await renderToString(app)
+```
+
+To give part of an app its own instance, provide it in a component; that component and its children use it:
+
+```ts
+import axios from 'axios'
+import { provide } from 'vue'
+import { axiosInstanceKey } from '@qnx/composables/axios'
+
+provide(axiosInstanceKey, axios.create({ baseURL: '/admin-api' }))
+```
+
+A provided instance is found where `inject()` works: in `setup`, a lifecycle hook, or `app.runWithContext()`. `useAxios` and `useAsyncAxiosGenerator` find it when they are called and keep it, so a later `execute()` from a click handler uses it too. `useAsyncAxios` looks when it is called, so in an async `setup` call it before the first `await`.
+
+`getAxiosInstance()` returns the instance the composables would use where you call it: the provided one, otherwise the app-wide one. Use it when you call axios yourself and want the same base URL and interceptors as the composables.
+
+## 📦 Form helpers
+
+Imported from `@qnx/composables`. Both take an object, and an optional `prefix` that nests its keys (`user[name]`), and follow the same rules:
+
+- Nested objects and arrays become bracketed keys: `user[address][city]`, `tags[0]`.
+- `0` and `false` are sent; `null`, `undefined`, `""`, `NaN` and invalid dates are left out, as are functions and symbols.
+- A `Date` becomes an ISO string.
+- A `File` or `Blob` is appended to `FormData` as a file, and left out of a query string.
+- Refs are read through, so a `reactive()` form, a `ref()` holding one, or an object of refs all work.
+- `null` or `undefined` as the whole object gives an empty result, so a form that hasn't loaded yet doesn't throw.
+
+### objectToFormData
+
+```ts
+objectToFormData(obj: object | null | undefined, prefix?: string): FormData
+```
+
+Use it to upload files:
+
+```ts
+import { reactive } from 'vue'
+import { objectToFormData } from '@qnx/composables'
+import { useAsyncAxios } from '@qnx/composables/axios'
+
+const form = reactive({
+  name: 'Ann',
+  avatar: null as File | null,
+  address: { city: 'Pune' },
+  tags: ['admin', 'staff']
+})
+
+const onFileChange = (event: Event) => {
+  form.avatar = (event.target as HTMLInputElement).files?.[0] ?? null
+}
+
+const save = () => useAsyncAxios('/profile', { method: 'POST', data: objectToFormData(form) })
+// name=Ann, avatar=<the file>, address[city]=Pune, tags[0]=admin, tags[1]=staff
+```
+
+With a prefix:
+
+```ts
+objectToFormData({ name: 'Ann' }, 'user') // user[name]=Ann
+```
+
+### objectToQueryString
+
+```ts
+objectToQueryString(obj: object | null | undefined, prefix?: string): string
+```
+
+Returns a URL-encoded query string, without a leading `?`:
+
+```ts
+import { objectToQueryString } from '@qnx/composables'
+
+objectToQueryString({ search: 'jo', page: 2 })
+// => "search=jo&page=2"
+
+objectToQueryString({ filter: { status: 'active' }, tags: ['a', 'b'] })
+// => "filter%5Bstatus%5D=active&tags%5B0%5D=a&tags%5B1%5D=b"  (filter[status]=active&tags[0]=a&tags[1]=b)
+
+objectToQueryString({ search: '', page: 1 })
+// => "page=1"  (empty values are left out)
+```
+
+Called in a getter or `computed`, it tracks the reactive values it reads, which makes it a good fit for a [reactive `useAxios` URL](#refetch-when-something-changes):
+
+```ts
+const filters = reactive({ search: '', status: 'active' })
+
+const { data } = useAxios<User[]>(() => `/users?${objectToQueryString(filters)}`)
+// changing filters.search or filters.status sends the request again
+```
+
+## 🧾 Response helpers
+
+[`@qnx/client`](https://github.com/yatendra121/qnx/tree/main/packages/client) 1.0 is re-exported from `@qnx/composables`: the classes `ApiResponse`, `ApiSuccessResponse` and `ApiErrorResponse`, the type guard `isApiErrorResponse`, and the body types. They read a `@qnx/response` body without optional chaining everywhere:
+
+```ts
+import { ApiErrorResponse, isApiErrorResponse } from '@qnx/composables'
+import { useAxios } from '@qnx/composables/axios'
+
+const { errorData } = useAxios('/users')
+
+if (isApiErrorResponse(errorData.value)) {
+  const response = new ApiErrorResponse(errorData.value)
+  response.getErrorCode() // 'validation_failed'
+  response.getErrors() // { email: ['The email is invalid.'] }, or {} when there are none
+}
+```
+
+See its readme for the full API.
+
+## 🧠 TypeScript
+
+Everything is typed, and a body you don't describe is `unknown`, never `any`. Pass the body type as the first type argument: `useAxios<User>()`, `useAsyncAxios<User>()`, `useAsyncAxiosGenerator<UserPage>()`.
+
+These types are exported too, for wrappers and helpers of your own:
+
+| Type | From | Description |
+| --- | --- | --- |
+| `UseAxiosReturn<T, E>` | `@qnx/composables/axios` | What `useAxios` returns |
+| `UseAxiosOptions` | `@qnx/composables/axios` | `useAxios`'s second argument |
+| `UseAsyncAxiosGeneratorOptions<T>` | `@qnx/composables/axios` | `useAsyncAxiosGenerator`'s second argument |
+| `RequestConfig` | `@qnx/composables/axios` | The axios request config without `url`, as the composables take it |
+| `ErrorResponse<T>` | `@qnx/composables/axios` | What `readErrorResponse` returns |
+| `ApiErrorResponseValue`, `ApiResponseValue<T>`, `ApiSuccessResponseValue<T>`, `ApiResponseErrors`, `ApiErrorCode` | `@qnx/composables` | `@qnx/response` body types, from `@qnx/client` |
+
+The URL belongs in the first argument: a `url` in the config is a type error, so it can't be silently ignored.
 
 ## 🖥️ Server-side rendering and other environments
 
@@ -270,7 +762,7 @@ While Vue renders on the server (`renderToString` or a stream):
 - **`useAxios` doesn't send its request.** The render doesn't wait for it, so its body would be thrown away, and a relative `baseURL` such as `/api` fails on the server. It renders the loading state (`isLoading` is `true`), which is what the client renders first, so hydration matches, and the client then sends the request. A request you send yourself, with `execute()` or `useAsyncAxios` (as in `onServerPrefetch`), is still sent.
 - **No state is carried from server to client.** If the server renders data that `useAxios` fetched, the client's first render shows the loading state and hydration won't match. To render fetched data on the server, use your framework's tools for it, such as Nuxt's `useFetch` or `useAsyncData`, or Pinia state transfer.
 - **`onUnauthenticated` in a component does nothing.** The server never unmounts components, so the handler would never be removed and each page rendered would add one.
-- **`setAxiosInstance` and an app-wide `onUnauthenticated` are shared by every request the server handles.** Call them once at startup. For an instance per request, such as one that forwards the visitor's cookies, use [`provideAxiosInstance`](#provideaxiosinstance) on each request's app; with `setAxiosInstance`, concurrent requests would use each other's.
+- **`setAxiosInstance` and an app-wide `onUnauthenticated` are shared by every request the server handles.** Call them once at startup. For an instance per request, such as one that forwards the visitor's cookies, use [`provideAxiosInstance`](#setaxiosinstance-provideaxiosinstance-getaxiosinstance) on each request's app; with `setAxiosInstance`, concurrent requests would use each other's.
 
 Outside a server render, as in a Node script or a test, `useAxios` sends its request as usual.
 
@@ -284,111 +776,6 @@ export default defineConfig({
   resolve: { dedupe: ['vue'] }
 })
 ```
-
-## 📘 API Reference
-
-### Core Utilities
-
-| Function                              | Description                                     |
-| ------------------------------------- | ----------------------------------------------- |
-| `objectToFormData(obj, prefix?)`      | Recursively converts an object to `FormData`    |
-| `objectToQueryString(obj, prefix?)`   | Converts an object to a URL query string        |
-
-Both take the object and an optional `prefix` that nests the top-level keys (`user[name]`), and follow the same rules. Nested keys are bracketed (`user[city]`, `ids[0]`). Dates become ISO strings. `0` and `false` are sent; `null`, `undefined`, `""`, `NaN`, invalid dates and empty objects are left out. A `Blob` or `File` is appended to `FormData` and left out of a query string.
-
-### Axios Composables
-
-Imported from `@qnx/composables/axios`.
-
-Each composable takes the URL first and a `RequestConfig`: axios's `RawAxiosRequestConfig` without `url`, plus the composable's own options. The response body type defaults to `unknown`, never `any`; pass it as the first type argument, as in `useAxios<User>()`.
-
-#### useAxios
-
-```ts
-useAxios<T, E>(url: MaybeRefOrGetter<string>, options?: UseAxiosOptions): UseAxiosReturn<T, E>
-```
-
-`options` is the axios request config (`method`, `data`, `params`, `headers`, `signal`, …) plus two options of its own:
-
-| Option           | Default | Description |
-| ---------------- | ------- | ----------- |
-| `immediate`      | `true`  | Send the request right away, and again when a ref or getter URL changes. With `false`, nothing is sent until `execute()`, which reads the URL's current value |
-| `abortOnUnmount` | `true`  | Abort a request still pending when its component unmounts. Set `false` for a save that should complete after the user navigates away. Outside a component there is nothing to unmount |
-
-| Returned Ref / Method | Type              | Description                           |
-| --------------------- | ----------------- | ------------------------------------- |
-| `data`                | `ShallowRef<T>`   | Response body of the latest successful request. Assign a new body to change it; editing a field inside doesn't trigger updates |
-| `errorData`           | `ShallowRef<E>`   | Error body: a `@qnx/response` error of any status, or any 400/422 body. `E` defaults to `ApiErrorResponseValue` |
-| `error`               | `ShallowRef<Error>` | Any other failure (no response, or a 5xx/403/404 body that isn't an API error), with the axios error as `cause` |
-| `isLoading`           | `Readonly<Ref<boolean>>` | `true` while the request is in flight |
-| `isFinished`          | `Readonly<Ref<boolean>>` | `true` once the request completes or is aborted |
-| `isAborted`           | `Readonly<Ref<boolean>>` | `true` if the request was aborted     |
-| `abort(message?)`     | `Function`        | Aborts the in-flight request through its `AbortSignal` |
-| `execute(config?)`    | `Function`        | Sends the request (again), cancelling one in flight, and resolves with the response body, or `undefined` if it failed or was aborted. `config` is shallow-merged over the original. `data` keeps its value until the new one arrives. Never rejects |
-
-#### useAsyncAxios
-
-```ts
-useAsyncAxios<T>(url: string, config?: RequestConfig): Promise<T>
-```
-
-Resolves with the response body and rejects with axios's error. `config` reaches axios as is: pass an `AbortController`'s `signal` in it to cancel the request.
-
-#### useAsyncAxiosGenerator
-
-```ts
-useAsyncAxiosGenerator<T>(url: string, options?: UseAsyncAxiosGeneratorOptions<T>): AsyncGenerator<T>
-```
-
-`options` is the axios request config plus:
-
-| Option          | Default | Description |
-| --------------- | ------- | ----------- |
-| `params`        |         | Query params sent with every page, next to `page` and `page_size`. Sent as axios `params`, so they are encoded as in `useAxios` |
-| `pageSize`      | `10`    | Records per page, sent as `page_size`. Must be a positive number, or the first `.next()` rejects with a `RangeError` |
-| `page`          | `1`     | The page to start from. `.next(n)` jumps to page `n`. Pages are whole numbers from 1; anything else rejects with a `RangeError` |
-| `delay`         | `0`     | Milliseconds to wait between pages |
-| `getTotalCount` |         | Reads the total record count from a page |
-
-It stops after the page that reaches the total (`getTotalCount` reads `response.total`, then `response.data.total`, by default), or after a page with no records (`response.data` or `response.data.data` is an empty array). For any other response shape without a total it doesn't stop on its own, so stop iterating yourself.
-
-#### readErrorResponse
-
-```ts
-readErrorResponse<T>(error: AxiosError<T> | unknown): { status: number; statusText: string; data: T | undefined }
-```
-
-A typed `AxiosError<Body>` infers `T`; for anything else, such as the `unknown` of a `catch`, `T` defaults to `ApiErrorResponseValue`. It decides by status and body:
-
-| Response | Behavior |
-| -------- | -------- |
-| 401 | Calls the handler set by `onUnauthenticated`; `data` is `undefined` |
-| A `@qnx/response` error body (has a string `errorCode`), any other status | `data` is the body, so 403, 404, 409 and 429 messages and field errors are readable |
-| 400 or 422 with any other body | `data` is the body, for APIs that don't send an `errorCode` |
-| Anything else, or no response | Throws an `Error` with the axios error as `cause` |
-
-#### onUnauthenticated
-
-```ts
-onUnauthenticated(fn: () => unknown): () => void
-```
-
-The handler's return value is ignored, so `onUnauthenticated(() => router.push('/login'))` type-checks.
-
-While an async handler is running, further 401s don't run it again, so requests failing together redirect once. Return its promise (`async () => { await logout(); router.push('/login') }`) to get this.
-
-Returns a function that removes the handler. Called outside a component, it sets the app-wide handler, and a later call replaces it. Called in a component, the handler applies while that component is mounted, over the app-wide one, and is removed when it unmounts.
-
-#### setAxiosInstance / provideAxiosInstance / getAxiosInstance
-
-```ts
-setAxiosInstance(instanceOrConfig: AxiosInstance | CreateAxiosDefaults): AxiosInstance
-provideAxiosInstance(app: App, instanceOrConfig: AxiosInstance | CreateAxiosDefaults): AxiosInstance
-getAxiosInstance(): AxiosInstance
-axiosInstanceKey: InjectionKey<AxiosInstance>
-```
-
-`setAxiosInstance` sets the global instance; it starts as `axios.create()`. `provideAxiosInstance` gives one app its own, and `provide(axiosInstanceKey, instance)` gives one component and its children their own. Given a config, both create the instance with `axios.create(config)`, and both return it. `getAxiosInstance` returns the instance the composables would use where it is called: the provided one where `inject()` works, otherwise the global one.
 
 ## ⬆️ Upgrading from 0.8
 

@@ -91,6 +91,16 @@ export interface UseAxiosOptions extends RequestConfig {
  * @typeParam T - The response body.
  * @typeParam E - The error body in `errorData`. Defaults to the `@qnx/response` error
  * body; pass your own for an API that sends something else.
+ *
+ * @example
+ * ```ts
+ * // Loads now, and again whenever props.id changes
+ * const { data: user, isLoading, error } = useAxios<User>(() => `/users/${props.id}`)
+ *
+ * // Sent when you call execute(); field errors from a 422 land in errorData
+ * const { execute, errorData } = useAxios<User>('/users', { method: 'POST', immediate: false })
+ * const user = await execute({ data: form }) // the body, or undefined if it failed
+ * ```
  */
 export function useAxios<T = unknown, E = ApiErrorResponseValue>(
     url: MaybeRefOrGetter<string>,
