@@ -3,12 +3,16 @@ import { objectToQueryString } from "../form";
 
 import type { RawAxiosRequestConfig } from "axios";
 
-export interface UseAsyncAxiosGeneratorOptions<T> {
-    /** Extra query params merged into every request. Not mutated. */
-    queryParams?: Record<string, unknown>;
+/** The axios request config, plus the paging options. */
+export interface UseAsyncAxiosGeneratorOptions<T> extends RawAxiosRequestConfig {
+    /**
+     * Query params added to every page request, next to `page` and `page_size`. Encoded
+     * like `objectToQueryString` (`filter[status]=1`, `ids[0]=3`). Not mutated.
+     */
+    params?: Record<string, unknown>;
     /**
      * Records per page, a positive number. Defaults to 10. Sent as the `page_size` query
-     * param; override that through `queryParams`.
+     * param; override that through `params`.
      */
     pageSize?: number;
     /** 1-based page to start from. Defaults to 1. */
@@ -48,27 +52,32 @@ const isEmptyPage = (response: unknown): boolean => {
  */
 export async function* useAsyncAxiosGenerator<T = unknown>(
     url: string,
-    config: RawAxiosRequestConfig = {},
     options: UseAsyncAxiosGeneratorOptions<T> = {}
 ): AsyncGenerator<T, void, number | undefined> {
-    const pageSize = options.pageSize ?? 10;
+    const {
+        params,
+        pageSize = 10,
+        page: firstPage = 1,
+        delay = 0,
+        getTotalCount = defaultGetTotalCount,
+        ...config
+    } = options;
     // With no positive page size the stop condition can never hold, so the
     // generator would request pages forever.
     if (!(pageSize > 0) || !Number.isFinite(pageSize)) {
         throw new RangeError(`pageSize must be a positive number, got ${String(pageSize)}`);
     }
-    const getTotalCount = options.getTotalCount ?? defaultGetTotalCount;
-    let page = options.page ?? 1;
+    let page = firstPage;
     let dataFinished = false;
     const separator = url.includes("?") ? "&" : "?";
 
     while (!dataFinished) {
-        const queryParams = { page_size: pageSize, ...(options.queryParams ?? {}), page };
+        const query = { page_size: pageSize, ...params, page };
 
         let response: T;
         try {
             response = await useAsyncAxios<T>(
-                `${url}${separator}${objectToQueryString(queryParams, "")}`,
+                `${url}${separator}${objectToQueryString(query)}`,
                 config
             );
         } catch (e: unknown) {
@@ -83,8 +92,7 @@ export async function* useAsyncAxiosGenerator<T = unknown>(
 
         const nextPage = yield response;
 
-        if (!dataFinished && options.delay && options.delay > 0)
-            await new Promise((resolve) => setTimeout(resolve, options.delay));
+        if (!dataFinished && delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
 
         page = nextPage ?? page + 1;
     }
