@@ -3,7 +3,7 @@ import { objectToQueryString } from "../form";
 
 import type { RawAxiosRequestConfig } from "axios";
 
-export interface AsyncAxiosGeneratorOptions<T> {
+export interface UseAsyncAxiosGeneratorOptions<T> {
     /** Extra query params merged into every request. Not mutated. */
     queryParams?: Record<string, unknown>;
     /**
@@ -48,28 +48,28 @@ const isEmptyPage = (response: unknown): boolean => {
  */
 export async function* useAsyncAxiosGenerator<T = unknown>(
     url: string,
-    args: RawAxiosRequestConfig = {},
-    option: AsyncAxiosGeneratorOptions<T> = {}
+    config: RawAxiosRequestConfig = {},
+    options: UseAsyncAxiosGeneratorOptions<T> = {}
 ): AsyncGenerator<T, void, number | undefined> {
-    const pageSize = option.pageSize ?? 10;
+    const pageSize = options.pageSize ?? 10;
     // With no positive page size the stop condition can never hold, so the
     // generator would request pages forever.
     if (!(pageSize > 0) || !Number.isFinite(pageSize)) {
         throw new RangeError(`pageSize must be a positive number, got ${String(pageSize)}`);
     }
-    const getTotalCount = option.getTotalCount ?? defaultGetTotalCount;
-    let page = option.page ?? 1;
+    const getTotalCount = options.getTotalCount ?? defaultGetTotalCount;
+    let page = options.page ?? 1;
     let dataFinished = false;
     const separator = url.includes("?") ? "&" : "?";
 
     while (!dataFinished) {
-        const queryParams = { page_size: pageSize, ...(option.queryParams ?? {}), page };
+        const queryParams = { page_size: pageSize, ...(options.queryParams ?? {}), page };
 
         let response: T;
         try {
             response = await useAsyncAxios<T>(
                 `${url}${separator}${objectToQueryString(queryParams, "")}`,
-                args
+                config
             );
         } catch (e: unknown) {
             throw e instanceof Error ? e : new Error(String(e), { cause: e });
@@ -83,8 +83,8 @@ export async function* useAsyncAxiosGenerator<T = unknown>(
 
         const nextPage = yield response;
 
-        if (!dataFinished && option.delay && option.delay > 0)
-            await new Promise((resolve) => setTimeout(resolve, option.delay));
+        if (!dataFinished && options.delay && options.delay > 0)
+            await new Promise((resolve) => setTimeout(resolve, options.delay));
 
         page = nextPage ?? page + 1;
     }

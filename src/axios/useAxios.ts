@@ -68,7 +68,7 @@ export interface UseAxiosOptions {
  */
 export function useAxios<T = any, E = ApiErrorResponseValue>(
     url: string,
-    args: RawAxiosRequestConfig = {},
+    config: RawAxiosRequestConfig = {},
     options: UseAxiosOptions = {}
 ): UseAxiosReturn<T, E> {
     const instance = getAxiosInstance();
@@ -94,13 +94,13 @@ export function useAxios<T = any, E = ApiErrorResponseValue>(
         isFinished.value = true;
     };
 
-    const execute = (config: RawAxiosRequestConfig = {}): Promise<void> => {
+    const execute = (overrides: RawAxiosRequestConfig = {}): Promise<void> => {
         // A newer request replaces one still in flight, without marking it aborted.
         if (isLoading.value) current?.abort();
 
         const controller = new AbortController();
         current = controller;
-        const merged = { ...args, ...config };
+        const merged = { ...config, ...overrides };
         const unlinkCallerSignal = followSignal(controller, merged.signal);
 
         isAborted.value = false;
