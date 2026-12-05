@@ -194,12 +194,12 @@ describe("objectToQueryString", () => {
         expect(objectToQueryString({ ids: [1, 2] })).toBe("ids%5B0%5D=1&ids%5B1%5D=2");
     });
 
-    it("keeps falsy scalars (0 and false) unlike objectToFormData", () => {
+    it("keeps falsy scalars (0 and false)", () => {
         expect(objectToQueryString({ a: 0, b: false })).toBe("a=0&b=false");
     });
 
-    it("renders null and undefined as empty values", () => {
-        expect(objectToQueryString({ a: null, b: undefined })).toBe("a=&b=");
+    it("leaves out null, undefined, empty strings and NaN, like objectToFormData", () => {
+        expect(objectToQueryString({ a: null, b: undefined, c: "", d: NaN, e: 1 })).toBe("e=1");
     });
 
     it("percent-encodes reserved characters in keys and values", () => {
@@ -217,11 +217,50 @@ describe("objectToQueryString", () => {
         );
     });
 
-    it("renders an invalid Date as an empty value instead of throwing", () => {
-        expect(objectToQueryString({ from: new Date("nope") })).toBe("from=");
+    it("leaves out an invalid Date instead of throwing", () => {
+        expect(objectToQueryString({ from: new Date("nope"), b: 1 })).toBe("b=1");
+    });
+
+    it("leaves out a Blob, which a query string can't carry", () => {
+        expect(objectToQueryString({ file: new Blob(["x"]), b: 1 })).toBe("b=1");
     });
 
     it("omits nested empty objects (they produce no pairs)", () => {
         expect(objectToQueryString({ a: {}, b: 1 })).toBe("b=1");
+    });
+});
+
+describe("objectToFormData and objectToQueryString agree", () => {
+    test("they send the same keys and values for the same input", () => {
+        const input = {
+            name: "Jo",
+            zero: 0,
+            off: false,
+            empty: "",
+            none: null,
+            missing: undefined,
+            nan: NaN,
+            bad: new Date("nope"),
+            at: new Date("2024-01-15T10:00:00.000Z"),
+            tags: ["a", "b"],
+            address: { city: "Pune", pin: null },
+            nothing: {}
+        };
+
+        const fromFormData = [...objectToFormData(input).entries()];
+        const fromQuery = objectToQueryString(input)
+            .split("&")
+            .map((pair) => pair.split("=").map(decodeURIComponent));
+
+        expect(fromQuery).toEqual(fromFormData);
+        expect(fromQuery.map(([key]) => key)).toEqual([
+            "name",
+            "zero",
+            "off",
+            "at",
+            "tags[0]",
+            "tags[1]",
+            "address[city]"
+        ]);
     });
 });

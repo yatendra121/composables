@@ -175,8 +175,10 @@ setHandleUnauthenticated(() => {
 
 | Function                              | Description                                     |
 | ------------------------------------- | ----------------------------------------------- |
-| `objectToFormData(obj, form?, ns?)`   | Recursively converts an object to `FormData`; skips `null`, `undefined` and `""` |
+| `objectToFormData(obj, form?, ns?)`   | Recursively converts an object to `FormData`    |
 | `objectToQueryString(obj, prefix?)`   | Converts an object to a URL query string        |
+
+Both follow the same rules. Nested keys are bracketed (`user[city]`, `ids[0]`). Dates become ISO strings. `0` and `false` are sent; `null`, `undefined`, `""`, `NaN`, invalid dates and empty objects are left out. A `Blob` or `File` is appended to `FormData` and left out of a query string.
 
 ### Axios Composables
 

@@ -1,51 +1,60 @@
 const isValidDate = (value: Date) => !Number.isNaN(value.getTime());
 
-// Inputs are typed `object`, not `Record<string, unknown>`: a value typed with an
-// `interface` has no index signature and would not be assignable to a Record.
-export const objectToFormData = (obj: object, form?: FormData, namespace?: string): FormData => {
-    const fd = form ?? new FormData();
+// `typeof` first, so a runtime without a global Blob doesn't throw.
+const isBlob = (value: unknown): value is Blob =>
+    typeof Blob !== "undefined" && value instanceof Blob;
+
+/**
+ * Walks `obj` depth first and calls `visit` for every value that is sent, with its
+ * bracketed key (`user[address][city]`, `ids[0]`). Both helpers use it, so they agree on
+ * what is sent:
+ * - a valid Date becomes its ISO string; an invalid one is left out
+ * - a Blob or File is passed through as is
+ * - nested objects and arrays are walked; an empty one adds nothing
+ * - `null`, `undefined`, `""` and `NaN` are left out; `0` and `false` are sent
+ * Only own enumerable keys are read.
+ */
+const walk = (
+    obj: object,
+    prefix: string | undefined,
+    visit: (key: string, value: string | Blob) => void
+): void => {
     const source = obj as Record<string, unknown>;
 
     for (const property in source) {
         if (!Object.hasOwn(source, property)) continue;
 
-        const formKey = namespace ? `${namespace}[${property}]` : property;
+        const key = prefix ? `${prefix}[${property}]` : property;
         const value = source[property];
 
         if (value instanceof Date) {
-            if (isValidDate(value)) fd.append(formKey, value.toISOString());
-        } else if (value instanceof Blob) {
+            if (isValidDate(value)) visit(key, value.toISOString());
+        } else if (isBlob(value)) {
             // Covers File too: FormData keeps a File's own name.
-            fd.append(formKey, value);
+            visit(key, value);
         } else if (value !== null && typeof value === "object") {
-            objectToFormData(value, fd, formKey);
+            walk(value, key, visit);
         } else if (value || value === 0 || value === false) {
-            fd.append(formKey, String(value));
+            visit(key, String(value));
         }
     }
+};
 
+// Inputs are typed `object`, not `Record<string, unknown>`: a value typed with an
+// `interface` has no index signature and would not be assignable to a Record.
+export const objectToFormData = (obj: object, form?: FormData, namespace?: string): FormData => {
+    const fd = form ?? new FormData();
+    walk(obj, namespace, (key, value) => fd.append(key, value));
     return fd;
 };
 
 export const objectToQueryString = (obj: object, prefix?: string): string => {
-    const str: string[] = [];
-    const source = obj as Record<string, unknown>;
-
-    for (const p in source) {
-        if (!Object.hasOwn(source, p)) continue;
-
-        const k = prefix ? `${prefix}[${p}]` : p;
-        const raw = source[p];
-        // A Date has no own keys, so it would otherwise recurse into nothing and vanish.
-        const v = raw instanceof Date ? (isValidDate(raw) ? raw.toISOString() : "") : raw;
-        const value =
-            v !== null && typeof v === "object"
-                ? objectToQueryString(v, k)
-                : `${encodeURIComponent(k)}=${encodeURIComponent(String(v ?? ""))}`;
-        if (value) {
-            str.push(value);
+    const pairs: string[] = [];
+    walk(obj, prefix, (key, value) => {
+        // A query string can't carry a file, so a Blob is left out.
+        if (typeof value === "string") {
+            pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
         }
-    }
-
-    return str.join("&");
+    });
+    return pairs.join("&");
 };
