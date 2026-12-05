@@ -14,6 +14,7 @@ Breaking changes
 - useAsyncAxios: no longer sends a `cancelToken` nobody could cancel when none is given
 - useAxios: a request still pending when the component (or effect scope) that called `useAxios` unmounts is aborted, so it no longer runs on and writes into refs nobody reads. Pass `{ abortOnUnmount: false }` as the third argument to keep the old behaviour
 - useAxios: the error body type `E` defaults to `ApiErrorResponseValue` instead of `any`, so `errorResponse` is typed. Code that read fields the type doesn't list gets `unknown` for them; pass your own type, as in `useAxios<User, MyError>()`
+- AxiosPlugin: a plain object with `getInstance` and `setInstance` instead of a class. Calls work as before; only code that used `AxiosPlugin` as a type or extended it breaks
 
 Deprecations
 
@@ -36,6 +37,7 @@ Features
 - useAxios: `execute(config?)` sends the request again (a newer call cancels one still in flight, whose late result is ignored), and `{ immediate: false }` holds the first request until `execute()` is called
 - useAsyncAxiosGenerator: stops after a page with no records (`data` or `data.data` is an empty array), so a list without a total no longer pages forever
 - useAsyncAxiosGenerator: accepts `pageSize`, alongside `page_size`, and defaults it to 10 when neither is given
+- axios: `getAxiosInstance()` returns the instance the composables use, next to `setAxiosInstance()`
 - useAsyncAxiosGenerator: the default `getTotalCount` reads a top-level `total` (as `@qnx/response` 1.0 sends it with `setAdditional`) before `data.total`; before, such a list was requested forever
 
 Types
@@ -43,6 +45,11 @@ Types
 - useErrorResponse: `getErrorResponse` accepts the `unknown` value of a `catch (e)` without a cast; pass the body type as `getErrorResponse<Body>(e)`. A typed `AxiosError<Body>` still infers it
 - objectToFormData / objectToQueryString: accept values typed with an `interface`, which have no index signature and were rejected by `Record<string, unknown>`
 - useAxios / useAsyncAxios / useAsyncAxiosGenerator: the request config argument is optional
+
+Internal
+
+- source: flattened `src/libs/core/**` and `src/libs/integrations/axios/**` into `src/` and `src/axios/`, with one file per composable
+- useAxios: reads an error body synchronously instead of awaiting `getErrorResponse` and unwrapping its refs
 
 ## 0.8.10 (2026-11-04)
 

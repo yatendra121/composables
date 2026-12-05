@@ -106,6 +106,17 @@ if (isApiErrorResponse(body)) form.setErrors(new ApiErrorResponse(body).getError
 
 Import from the `@qnx/composables/axios` sub-path:
 
+#### setAxiosInstance
+
+Every composable sends its requests through one axios instance. Set yours once, at startup, to add a `baseURL` or interceptors:
+
+```ts
+import axios from 'axios'
+import { setAxiosInstance } from '@qnx/composables/axios'
+
+setAxiosInstance(axios.create({ baseURL: '/api' }))
+```
+
 #### useAxios
 
 Returns reactive refs for `response`, `loading`, and cancel controls. The request fires immediately on call.
@@ -254,6 +265,15 @@ Decides by status and body:
 ```ts
 setHandleUnauthenticated(fn: () => void | Promise<void>): void
 ```
+
+#### setAxiosInstance / getAxiosInstance
+
+```ts
+setAxiosInstance(instance: AxiosInstance): void
+getAxiosInstance(): AxiosInstance
+```
+
+Sets and returns the instance the composables use; it starts as `axios.create()`. `AxiosPlugin.setInstance` and `AxiosPlugin.getInstance` are the same two functions.
 
 ## 🤝 Contributing
 
