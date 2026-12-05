@@ -1,6 +1,6 @@
 import { objectToFormData, objectToQueryString } from "../form";
 import { describe, expect, test, it, vi } from "vitest";
-import { computed, reactive, ref } from "vue";
+import { computed, customRef, reactive, readonly, ref, shallowReactive, shallowRef, toRef } from "vue";
 
 /** Declared as an interface on purpose: interfaces have no implicit index signature. */
 interface Profile {
@@ -333,6 +333,31 @@ describe("shapes an app sends", () => {
         expect(objectToQueryString(form)).toBe("name=Ann%20Lee&active=true");
         first.value = "Bob";
         expect(objectToFormData(form).get("name")).toBe("Bob Lee");
+    });
+
+    test("every kind of ref and proxy Vue makes is read through", () => {
+        const name = ref("Ann");
+        const form = reactive({ city: "X" });
+        const values = {
+            shallow: shallowRef("s"),
+            custom: customRef((track) => ({ get: () => (track(), "c"), set: () => {} })),
+            prop: toRef(form, "city"),
+            getterRef: toRef(() => name.value),
+            readonlyRef: readonly(name),
+            readonlyForm: readonly(form),
+            shallowForm: shallowReactive({ n: 1 })
+        };
+
+        expect(objectToQueryString(values)).toBe(
+            "shallow=s&custom=c&prop=X&getterRef=Ann&readonlyRef=Ann&readonlyForm%5Bcity%5D=X&shallowForm%5Bn%5D=1"
+        );
+    });
+
+    test("a cycle through readonly() of a reactive() object is caught", () => {
+        const form = reactive({ self: undefined as unknown });
+        form.self = readonly(form);
+
+        expect(() => objectToQueryString(form)).toThrow(TypeError);
     });
 
     test("a ref's later value is read on each call, not when the ref was passed", () => {

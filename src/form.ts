@@ -1,7 +1,10 @@
-import { toRaw, unref } from "vue";
 import { isRecord } from "./isRecord";
 
-import type { MaybeRef } from "vue";
+// A ref is read through the flag Vue's own isRef() checks, the same in every Vue 3 release,
+// instead of importing unref(): this entry doesn't import vue, so an app without Vue can
+// use the form helpers, as the optional peer dependency promises.
+const unref = (value: unknown): unknown =>
+    isRecord(value) && value.__v_isRef === true ? value.value : value;
 
 const isValidDate = (value: Date) => !Number.isNaN(value.getTime());
 
@@ -29,11 +32,11 @@ const walk = (
     prefix: string | undefined,
     visit: (key: string, value: string | Blob) => void,
     // The objects being walked, from the top down to `obj`. Only ancestors: the same
-    // object twice side by side is fine, only one inside itself is a cycle. Raw, so an
-    // object and its reactive() proxy count as one.
+    // object twice side by side is fine, only one inside itself is a cycle. A cycle through
+    // reactive() or readonly() proxies is caught too: it comes back to the same proxy.
     ancestors: Set<object> = new Set()
 ): void => {
-    ancestors.add(toRaw(obj));
+    ancestors.add(obj);
     // Own enumerable string keys, as `for...in` with `hasOwn` would read. Annotated, so
     // the `any` Object.entries returns for an `object` becomes `unknown`.
     const entries: [string, unknown][] = Object.entries(obj);
@@ -48,7 +51,7 @@ const walk = (
             // Covers File too: FormData keeps a File's own name.
             visit(key, value);
         } else if (isRecord(value)) {
-            if (ancestors.has(toRaw(value))) {
+            if (ancestors.has(value)) {
                 throw new TypeError(`Can't convert a circular structure: ${key} contains itself`);
             }
             walk(value, key, visit, ancestors);
@@ -59,20 +62,27 @@ const walk = (
         }
     }
 
-    ancestors.delete(toRaw(obj));
+    ancestors.delete(obj);
 };
 
 // Inputs are typed `object`, not `Record<string, unknown>`: a value typed with an
-// `interface` has no index signature and would not be assignable to a Record.
+// `interface` has no index signature and would not be assignable to a Record. A ref is an
+// object too, so a ref holding the form fits without naming Vue's types.
+
+/** The object to walk: `input`, or the value of a ref holding it; `{}` for nothing. */
+const toObject = (input: unknown): object => {
+    const value = unref(input);
+    return isRecord(value) ? value : {};
+};
 
 /**
  * Converts an object, or a ref holding one, to `FormData`. With a `prefix`, top-level
  * keys are nested under it (`user[name]`). `null` or `undefined`, such as a form that
  * hasn't loaded, gives an empty `FormData`.
  */
-export const objectToFormData = (obj: MaybeRef<object | null | undefined>, prefix?: string): FormData => {
+export const objectToFormData = (obj: object | null | undefined, prefix?: string): FormData => {
     const fd = new FormData();
-    walk(unref(obj) ?? {}, prefix, (key, value) => fd.append(key, value));
+    walk(toObject(obj), prefix, (key, value) => fd.append(key, value));
     return fd;
 };
 
@@ -81,9 +91,9 @@ export const objectToFormData = (obj: MaybeRef<object | null | undefined>, prefi
  * leading `?`. With a `prefix`, top-level keys are nested under it (`filter[status]=1`).
  * `null` or `undefined` gives `""`.
  */
-export const objectToQueryString = (obj: MaybeRef<object | null | undefined>, prefix?: string): string => {
+export const objectToQueryString = (obj: object | null | undefined, prefix?: string): string => {
     const pairs: string[] = [];
-    walk(unref(obj) ?? {}, prefix, (key, value) => {
+    walk(toObject(obj), prefix, (key, value) => {
         // A query string can't carry a file, so a Blob is left out.
         if (typeof value === "string") {
             pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);

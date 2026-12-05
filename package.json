@@ -42,7 +42,8 @@
         "./axios": {
             "types": "./src/axios/index.ts",
             "import": "./src/axios/index.ts"
-        }
+        },
+        "./package.json": "./package.json"
     },
     "typesVersions": {
         "*": {
@@ -68,7 +69,8 @@
                 "types": "./dist/axios.d.ts",
                 "require": "./dist/axios.cjs",
                 "import": "./dist/axios.js"
-            }
+            },
+            "./package.json": "./package.json"
         },
         "typesVersions": {
             "*": {
