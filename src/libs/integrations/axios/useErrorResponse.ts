@@ -1,4 +1,5 @@
 import { shallowRef } from "vue";
+import type { ShallowRef } from "vue";
 import { isApiErrorResponse } from "@qnx/client";
 import type { AxiosError } from "axios";
 
@@ -22,13 +23,22 @@ export const setHandleUnauthenticated = (fun: () => void | Promise<void>) => {
     unauthenticationError = fun;
 };
 
+interface ErrorResponseResult<T> {
+    status: ShallowRef<number | undefined>;
+    statusText: ShallowRef<string | undefined>;
+    eResponse: ShallowRef<T | undefined>;
+}
+
 export default function useErrorResponse() {
-    const getErrorResponse = async <T>(response: AxiosError<T>) => {
+    // A typed AxiosError infers the body type. Anything else, such as the `unknown` of a
+    // `catch (e)`, is accepted too: an interceptor or adapter can reject with any value.
+    async function getErrorResponse<T>(response: AxiosError<T>): Promise<ErrorResponseResult<T>>;
+    async function getErrorResponse<T = unknown>(response: unknown): Promise<ErrorResponseResult<T>>;
+    async function getErrorResponse<T>(response: unknown): Promise<ErrorResponseResult<T>> {
         const status = shallowRef<number | undefined>();
         const statusText = shallowRef<string | undefined>();
         const errorResponse = shallowRef<T>();
 
-        // An interceptor or adapter can reject with anything, not only an AxiosError.
         const r = (response as AxiosError<T> | null | undefined)?.response;
         const message = (response as AxiosError<T> | null | undefined)?.message ?? String(response);
 
@@ -52,7 +62,7 @@ export default function useErrorResponse() {
         }
 
         return { status, statusText, eResponse: errorResponse };
-    };
+    }
 
     return { getErrorResponse };
 }

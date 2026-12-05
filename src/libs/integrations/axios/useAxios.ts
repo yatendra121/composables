@@ -6,7 +6,6 @@ import { objectToQueryString } from "../../core/form";
 
 import type { Ref } from "vue";
 import type {
-    AxiosError,
     AxiosInstance,
     Cancel,
     CancelToken,
@@ -76,7 +75,7 @@ export function useAxios<T = any, E = any>(
             if (aborted.value || axios.isCancel(e)) return;
             const { getErrorResponse } = useErrorResponse();
             try {
-                const { eResponse } = await getErrorResponse<E>(e as AxiosError<E>);
+                const { eResponse } = await getErrorResponse<E>(e);
                 errorResponse.value = eResponse.value;
             } catch (unhandled: unknown) {
                 // getErrorResponse throws for anything but 400/401/422. Nothing awaits

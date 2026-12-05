@@ -16,6 +16,8 @@ Bugs
 
 - build: `@qnx/client` is imported instead of copied into `dist`. The copy did not match the types, which already pointed at the real package, and an app that also installed `@qnx/client` got a second set of classes, so `instanceof ApiResponse` could fail
 
+- useErrorResponse: `getErrorResponse` accepts the `unknown` value of a `catch (e)` without a cast; pass the body type as `getErrorResponse<Body>(e)`. A typed `AxiosError<Body>` still infers it
+
 Features
 
 - response: re-export `isApiErrorResponse` from `@qnx/client`, plus `getField()` on `ApiResponse` / `ApiSuccessResponse` and `ApiErrorCode` listing the built-in codes

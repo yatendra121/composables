@@ -1,4 +1,4 @@
-import { describe, test, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, test, expect, expectTypeOf, vi, beforeEach, afterEach } from "vitest";
 import type { AxiosError } from "axios";
 import useErrorResponse, { setHandleUnauthenticated } from "../useErrorResponse";
 
@@ -179,6 +179,29 @@ describe("useErrorResponse", () => {
         expect(thrown).not.toBeInstanceOf(TypeError);
         expect(thrown.message).toBe(message);
         expect(thrown.cause).toBe(value);
+    });
+
+    test("accepts the unknown value of a catch clause, typed by an explicit T", async () => {
+        const { getErrorResponse } = useErrorResponse();
+        const body = { errorCode: "conflict", error: "Taken." };
+        let caught: unknown;
+        try {
+            throw responseError(409, body);
+        } catch (e) {
+            caught = e;
+        }
+
+        const { eResponse } = await getErrorResponse<typeof body>(caught);
+
+        expectTypeOf(eResponse.value).toEqualTypeOf<typeof body | undefined>();
+        expect(eResponse.value).toEqual(body);
+    });
+
+    test("still infers the body type from a typed AxiosError", async () => {
+        const { getErrorResponse } = useErrorResponse();
+        const { eResponse } = await getErrorResponse(responseError(400, { errors: { a: ["x"] } }));
+
+        expectTypeOf(eResponse.value).toEqualTypeOf<{ errors: { a: string[] } } | undefined>();
     });
 
     test("throws and logs when there is no response (network error)", async () => {

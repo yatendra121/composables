@@ -221,7 +221,7 @@ useAsyncAxiosGenerator<T>(url, config?, { queryParams?, page_size, page?, delay?
 #### useErrorResponse
 
 ```ts
-getErrorResponse<T>(error: AxiosError<T>): Promise<{ status, statusText, eResponse: Ref<T> }>
+getErrorResponse<T>(error: AxiosError<T> | unknown): Promise<{ status, statusText, eResponse: Ref<T | undefined> }>
 ```
 
 Decides by status and body:
