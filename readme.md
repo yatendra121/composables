@@ -242,6 +242,8 @@ Both take the object and an optional `prefix` that nests the top-level keys (`us
 
 Imported from `@qnx/composables/axios`.
 
+Each composable takes the URL first and a `RequestConfig`: axios's `RawAxiosRequestConfig` without `url`, plus the composable's own options. The response body type defaults to `unknown`, never `any`; pass it as the first type argument, as in `useAxios<User>()`.
+
 #### useAxios
 
 ```ts
@@ -269,7 +271,7 @@ useAxios<T, E>(url: MaybeRefOrGetter<string>, options?: UseAxiosOptions): UseAxi
 #### useAsyncAxios
 
 ```ts
-useAsyncAxios<T>(url: string, config?: RawAxiosRequestConfig): Promise<T>
+useAsyncAxios<T>(url: string, config?: RequestConfig): Promise<T>
 ```
 
 Resolves with the response body and rejects with axios's error. `config` reaches axios as is: pass an `AbortController`'s `signal` in it to cancel the request.
@@ -310,8 +312,10 @@ A typed `AxiosError<Body>` infers `T`; for anything else, such as the `unknown` 
 #### onUnauthenticated
 
 ```ts
-onUnauthenticated(fn: () => void | Promise<void>): () => void
+onUnauthenticated(fn: () => unknown): () => void
 ```
+
+The handler's return value is ignored, so `onUnauthenticated(() => router.push('/login'))` type-checks.
 
 Returns a function that removes the handler. Called outside a component, it sets the app-wide handler, and a later call replaces it. Called in a component, the handler applies while that component is mounted, over the app-wide one, and is removed when it unmounts.
 
