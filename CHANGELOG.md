@@ -1,3 +1,22 @@
+## Unreleased
+
+A smaller API, cut down to what the apps using it need. One entry point, five functions and the response classes.
+
+Breaking changes
+
+- The `@qnx/composables/axios` entry is removed: import everything from `@qnx/composables`. `axios` and `vue` are now required peer dependencies
+- useAsyncAxiosGenerator is removed: request each page with `useAsyncAxios`
+- provideAxiosInstance, axiosInstanceKey and getAxiosInstance are removed. `setAxiosInstance(instance)` takes an axios instance only (no `axios.create()` config) and returns nothing. Until it is called, requests go through axios itself
+- The SSR handling is removed: `useAxios` with `immediate` sends during server rendering too, so fetch on the server with `useAsyncAxios` in `onServerPrefetch`, or only in the browser with `immediate: false` and `onMounted`
+- useAxios: `isFinished` and `isAborted` are removed; use `isLoading`
+- useAxios: `abortOnUnmount` is removed. A request in flight is always aborted when its component unmounts
+- useAxios: a `signal` in the config is no longer accepted (`abort()` aborts the request), and `abort()` takes no message
+- useAxios: `error` holds the request's own error, such as an `AxiosError` with its `response`, instead of an `Error` wrapping it as `cause`
+- readErrorResponse: throws the original error again, instead of a new `Error` wrapping it as `cause`. It reads axios errors only (`axios.isAxiosError()`): a mock should reject with a real `AxiosError`
+- readErrorResponse: the overload that inferred `T` from an `AxiosError<T>` is removed; pass the type argument, as in `readErrorResponse<MyError>(e)`
+- objectToFormData and objectToQueryString take one argument: the `prefix` argument is removed. They no longer unwrap refs inside the object, check for cycles, or accept `null`. A `reactive()` object still works
+- The `RequestConfig` and `UseAsyncAxiosGeneratorOptions` types are removed: use axios's `AxiosRequestConfig`, or `UseAxiosConfig` for `useAxios`
+
 ## 1.0.0-beta.1 (2026-12-06)
 
 Breaking changes

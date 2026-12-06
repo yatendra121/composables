@@ -14,5 +14,5 @@
         // No ambient types: the library runs in browsers, so it can't reach for Node APIs.
         "types": []
     },
-    "include": ["src/index.ts", "src/axios/index.ts"]
+    "include": ["src/index.ts"]
 }

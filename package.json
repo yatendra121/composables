@@ -1,6 +1,6 @@
 {
     "name": "@qnx/composables",
-    "description": "Collection of basic Vue Composition Utilities",
+    "description": "Small Vue composables for sending axios requests and reading @qnx/response bodies",
     "version": "1.0.0-beta.1",
     "type": "module",
     "license": "MIT",
@@ -40,18 +40,7 @@
             "types": "./src/index.ts",
             "import": "./src/index.ts"
         },
-        "./axios": {
-            "types": "./src/axios/index.ts",
-            "import": "./src/axios/index.ts"
-        },
         "./package.json": "./package.json"
-    },
-    "typesVersions": {
-        "*": {
-            "axios": [
-                "src/axios/index.ts"
-            ]
-        }
     },
     "publishConfig": {
         "main": "./dist/index.js",
@@ -62,18 +51,7 @@
                 "types": "./dist/index.d.ts",
                 "default": "./dist/index.js"
             },
-            "./axios": {
-                "types": "./dist/axios.d.ts",
-                "default": "./dist/axios.js"
-            },
             "./package.json": "./package.json"
-        },
-        "typesVersions": {
-            "*": {
-                "axios": [
-                    "dist/axios.d.ts"
-                ]
-            }
         }
     },
     "dependencies": {
@@ -93,13 +71,5 @@
     "peerDependencies": {
         "axios": "^1.2.3",
         "vue": "^3.3.0"
-    },
-    "peerDependenciesMeta": {
-        "axios": {
-            "optional": true
-        },
-        "vue": {
-            "optional": true
-        }
     }
 }

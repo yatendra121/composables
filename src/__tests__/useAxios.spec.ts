@@ -1,0 +1,367 @@
+import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vitest";
+import axios from "axios";
+import { KeepAlive, createApp, defineComponent, effectScope, h, nextTick, ref } from "vue";
+import type { Component, Ref, ShallowRef } from "vue";
+import type { ApiErrorResponseValue } from "@qnx/client";
+import { setAxiosInstance, useAxios } from "../";
+import { deferredAxios, flush } from "./helpers";
+
+let api: ReturnType<typeof deferredAxios>;
+let warn: ReturnType<typeof vi.spyOn>;
+
+beforeEach(() => {
+    api = deferredAxios();
+    setAxiosInstance(api.instance);
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+});
+
+afterEach(() => {
+    // No Vue warnings, such as onScopeDispose without a scope, in any test.
+    expect(warn).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    setAxiosInstance(axios);
+});
+
+/** Runs `fn` in an effect scope, as a component's setup does; returns its result and the scope. */
+const inScope = <T>(fn: () => T) => {
+    const scope = effectScope();
+    return { result: scope.run(fn) as T, scope };
+};
+
+describe("useAxios", () => {
+    test("sends right away and keeps the body in data", async () => {
+        const { data, isLoading, error, errorData } = useAxios<{ name: string }>("/users/1");
+        expect(isLoading.value).toBe(true);
+        await flush();
+
+        api.requests[0].respond(200, { name: "Ann" });
+        await flush();
+
+        expect(data.value).toEqual({ name: "Ann" });
+        expect(isLoading.value).toBe(false);
+        expect(error.value).toBeUndefined();
+        expect(errorData.value).toBeUndefined();
+    });
+
+    test("with immediate: false, sends only on execute(), merging its config", async () => {
+        const { execute } = useAxios("/users", { method: "POST", immediate: false });
+        await flush();
+        expect(api.requests).toHaveLength(0);
+
+        const result = execute({ data: { name: "Ann" } });
+        await flush();
+        api.requests[0].respond(201, { id: 7 });
+
+        await expect(result).resolves.toEqual({ id: 7 });
+        expect(api.requests[0].config.method).toBe("post");
+        expect(JSON.parse(api.requests[0].config.data as string)).toEqual({ name: "Ann" });
+    });
+
+    test("a 422 lands in errorData; execute() resolves undefined and never rejects", async () => {
+        const { execute, errorData, error } = useAxios("/users", { immediate: false });
+
+        const result = execute();
+        await flush();
+        api.requests[0].respond(422, { errors: { name: ["required"] } });
+
+        await expect(result).resolves.toBeUndefined();
+        expect(errorData.value).toEqual({ errors: { name: ["required"] } });
+        expect(error.value).toBeUndefined();
+    });
+
+    test("a 500 page or a network failure lands in error as axios's own error", async () => {
+        const { execute, errorData, error } = useAxios("/users", { immediate: false });
+
+        void execute();
+        await flush();
+        api.requests[0].respond(500, "<h1>down</h1>");
+        await flush();
+
+        expect(errorData.value).toBeUndefined();
+        expect(axios.isAxiosError(error.value)).toBe(true);
+        expect(error.value?.message).toBe("Request failed with status code 500");
+    });
+
+    test("a rejection that isn't an Error is wrapped, keeping it as the cause", async () => {
+        const { execute, error } = useAxios("/users", { immediate: false });
+
+        void execute();
+        await flush();
+        api.requests[0].fail("offline");
+        await flush();
+
+        expect(error.value?.message).toBe("offline");
+        expect(error.value?.cause).toBe("offline");
+    });
+
+    test("a URL getter that throws lands in error instead of throwing", async () => {
+        const user = ref<{ id: number }>();
+        const { error, isLoading } = useAxios(() => `/users/${user.value!.id}`);
+        await flush();
+
+        expect(error.value).toBeInstanceOf(TypeError);
+        expect(isLoading.value).toBe(false);
+        expect(api.requests).toHaveLength(0);
+    });
+
+    test("a new execute() aborts the one in flight; only the latest writes the refs", async () => {
+        const { execute, data, isLoading } = useAxios<string>("/x", { immediate: false });
+
+        const first = execute();
+        const second = execute();
+        await flush();
+
+        expect(api.requests[0].aborted).toBe(true);
+        await expect(first).resolves.toBeUndefined();
+        expect(isLoading.value).toBe(true);
+
+        api.requests[1].respond(200, "second");
+        await expect(second).resolves.toBe("second");
+        expect(data.value).toBe("second");
+        expect(isLoading.value).toBe(false);
+    });
+
+    test("abort() stops the request and leaves the refs as they were", async () => {
+        const { abort, data, error, isLoading } = useAxios("/x");
+        await flush();
+
+        abort();
+        await flush();
+
+        expect(api.requests[0].aborted).toBe(true);
+        expect(isLoading.value).toBe(false);
+        expect(data.value).toBeUndefined();
+        expect(error.value).toBeUndefined();
+    });
+
+    test("a response arriving after abort() is ignored", async () => {
+        // An adapter that ignores the signal, such as a mock.
+        setAxiosInstance(
+            Object.assign(() => new Promise((resolve) => setTimeout(() => resolve({ data: "late" }), 0)), {
+                defaults: {}
+            }) as never
+        );
+        const { abort, data } = useAxios("/x");
+
+        abort();
+        await flush();
+        await flush();
+
+        expect(data.value).toBeUndefined();
+    });
+
+    test("data keeps its value while the next request loads", async () => {
+        const { execute, data } = useAxios<string>("/x");
+        await flush();
+        api.requests[0].respond(200, "first");
+        await flush();
+
+        void execute();
+        expect(data.value).toBe("first");
+    });
+
+    test("in a scope, a ref or getter URL refetches when it changes, aborting the old request", async () => {
+        const id = ref(1);
+        const { scope } = inScope(() => useAxios(() => `/users/${id.value}`));
+        await flush();
+
+        id.value = 2;
+        await nextTick();
+        await flush();
+
+        expect(api.requests.map((r) => r.url)).toEqual(["/users/1", "/users/2"]);
+        expect(api.requests[0].aborted).toBe(true);
+        scope.stop();
+    });
+
+    test("a ref URL works too", async () => {
+        const url = ref("/a");
+        const { scope } = inScope(() => useAxios(url));
+        await flush();
+
+        url.value = "/b";
+        await nextTick();
+        await flush();
+
+        expect(api.requests.map((r) => r.url)).toEqual(["/a", "/b"]);
+        scope.stop();
+    });
+
+    test("with immediate: false, a changing URL sends nothing; execute() reads its current value", async () => {
+        const id = ref(1);
+        const { result, scope } = inScope(() => useAxios(() => `/users/${id.value}`, { immediate: false }));
+
+        id.value = 2;
+        await nextTick();
+        await flush();
+        expect(api.requests).toHaveLength(0);
+
+        void result.execute();
+        await flush();
+        expect(api.requests[0].url).toBe("/users/2");
+        scope.stop();
+    });
+
+    test("stopping the scope aborts the request in flight and stops refetching", async () => {
+        const id = ref(1);
+        const { scope } = inScope(() => useAxios(() => `/users/${id.value}`));
+        await flush();
+
+        scope.stop();
+        id.value = 2;
+        await nextTick();
+        await flush();
+
+        expect(api.requests[0].aborted).toBe(true);
+        expect(api.requests).toHaveLength(1);
+    });
+
+    test("outside a scope, a getter URL adds no watcher and nothing warns", async () => {
+        const id = ref(1);
+        useAxios(() => `/users/${id.value}`);
+        await flush();
+
+        id.value = 2;
+        await nextTick();
+        await flush();
+
+        expect(api.requests).toHaveLength(1);
+    });
+
+    test("types: data and errorData follow the type arguments; isLoading is read-only", () => {
+        const { data, errorData, isLoading } = useAxios<{ id: number }>("/x", { immediate: false });
+        expectTypeOf(data).toEqualTypeOf<ShallowRef<{ id: number } | undefined>>();
+        expectTypeOf(errorData).toEqualTypeOf<ShallowRef<ApiErrorResponseValue | undefined>>();
+        expectTypeOf(isLoading).toEqualTypeOf<Readonly<Ref<boolean>>>();
+
+        const custom = useAxios<unknown, { detail: string }>("/x", { immediate: false });
+        expectTypeOf(custom.errorData.value).toEqualTypeOf<{ detail: string } | undefined>();
+    });
+});
+
+describe("useAxios in components", () => {
+    let root: HTMLElement;
+    beforeEach(() => {
+        root = document.createElement("div");
+    });
+
+    const mount = (component: Component) => {
+        const app = createApp(component);
+        app.mount(root);
+        return app;
+    };
+
+    /** A profile page, as an app would write it. */
+    const Profile = defineComponent({
+        props: { id: { type: Number, default: 1 } },
+        setup(props) {
+            const { data, errorData, error, isLoading, execute } = useAxios<{ name: string }>(
+                () => `/users/${props.id}`
+            );
+            return () => {
+                if (isLoading.value) return h("p", "Loading");
+                if (errorData.value) return h("p", "Invalid");
+                if (error.value) return h("button", { onClick: () => void execute() }, "Retry");
+                return h("p", data.value?.name);
+            };
+        }
+    });
+
+    const settle = async () => {
+        await flush();
+        await nextTick();
+    };
+
+    test("renders the loading state, then the data", async () => {
+        const app = mount(Profile);
+        expect(root.textContent).toBe("Loading");
+
+        await flush();
+        api.requests[0].respond(200, { name: "Ann" });
+        await settle();
+
+        expect(root.textContent).toBe("Ann");
+        app.unmount();
+    });
+
+    test("a failure shows Retry; clicking it sends again and renders the data", async () => {
+        const app = mount(Profile);
+        await flush();
+        api.requests[0].respond(500, "<h1>down</h1>");
+        await settle();
+
+        root.querySelector("button")?.click();
+        await nextTick();
+        expect(root.textContent).toBe("Loading");
+        await flush();
+        api.requests[1].respond(200, { name: "Ann" });
+        await settle();
+
+        expect(root.textContent).toBe("Ann");
+        app.unmount();
+    });
+
+    test("a new prop aborts the old request and renders the new answer", async () => {
+        const id = ref(1);
+        const app = mount({ render: () => h(Profile, { id: id.value }) });
+        await flush();
+
+        id.value = 2;
+        await settle();
+        api.requests[1].respond(200, { name: "Bob" });
+        await settle();
+
+        expect(api.requests[0].aborted).toBe(true);
+        expect(root.textContent).toBe("Bob");
+        app.unmount();
+    });
+
+    test("hiding it with v-if mid-request aborts the request, without warnings", async () => {
+        const show = ref(true);
+        const app = mount({ render: () => (show.value ? h(Profile) : h("p", "gone")) });
+        await flush();
+
+        show.value = false;
+        await nextTick();
+
+        expect(api.requests[0].aborted).toBe(true);
+        expect(root.textContent).toBe("gone");
+        app.unmount();
+    });
+
+    test("in KeepAlive, switching away keeps the request; switching back shows it without refetching", async () => {
+        const tab = ref<"profile" | "other">("profile");
+        const app = mount({
+            render: () => h(KeepAlive, null, [tab.value === "profile" ? h(Profile) : h("p", "other")])
+        });
+        await flush();
+
+        tab.value = "other";
+        await nextTick();
+        api.requests[0].respond(200, { name: "Ann" });
+        await settle();
+        tab.value = "profile";
+        await nextTick();
+
+        expect(api.requests[0].aborted).toBe(false);
+        expect(root.textContent).toBe("Ann");
+        expect(api.requests).toHaveLength(1);
+        app.unmount();
+    });
+
+    test("called in onMounted, it still aborts on unmount", async () => {
+        const app = mount(
+            defineComponent({
+                mounted() {
+                    useAxios("/late");
+                },
+                render: () => null
+            })
+        );
+        await flush();
+
+        app.unmount();
+
+        expect(api.requests[0].aborted).toBe(true);
+    });
+});

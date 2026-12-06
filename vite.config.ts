@@ -27,11 +27,10 @@ export default defineConfig({
         minify: false,
         lib: {
             // Paths are relative to the project root.
-            entry: { index: "src/index.ts", axios: "src/axios/index.ts" },
-            fileName: (_format, entryName) => `${entryName}.js`,
+            entry: "src/index.ts",
+            fileName: "index",
             // ES modules only. require() loads them too (Node 20.19+ and 22.12+), and gets
-            // the same module import does, so an app that does both shares one axios
-            // instance and one axiosInstanceKey instead of two copies with their own.
+            // the same module import does, so an app that does both shares one instance.
             formats: ["es"]
         },
         rolldownOptions: { external }
