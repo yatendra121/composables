@@ -28,7 +28,7 @@ export function rejectingInstance(err: unknown) {
     return fn as unknown as AxiosInstance;
 }
 
-/** Silences console.log/error (a failing 401 handler is logged) and restores mocks after each test. */
+/** Silences console.log/error and restores mocks after each test. */
 export function quietConsole() {
     beforeEach(() => {
         vi.spyOn(console, "log").mockImplementation(() => {});

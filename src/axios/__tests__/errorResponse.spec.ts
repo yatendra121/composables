@@ -1,8 +1,7 @@
 import { describe, test, expect, expectTypeOf, vi, beforeEach, afterEach } from "vitest";
-import { effectScope } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
 import type { AxiosError } from "axios";
-import { readErrorResponse, onUnauthenticated } from "../errorResponse";
+import { readErrorResponse } from "../errorResponse";
 
 /** Build a minimal AxiosError carrying a server response. */
 function responseError<T>(status: number, data: T, message = "request failed"): AxiosError<T> {
@@ -19,11 +18,9 @@ function networkError(message = "Network Error"): AxiosError {
 
 describe("readErrorResponse", () => {
     beforeEach(() => {
-        // Silence the handler/diagnostic logging and reset to a no-op handler so
-        // tests don't leak state through the module-level handler.
         vi.spyOn(console, "log").mockImplementation(() => {});
         vi.spyOn(console, "error").mockImplementation(() => {});
-        onUnauthenticated(() => {});
+        vi.spyOn(console, "warn").mockImplementation(() => {});
     });
 
     afterEach(() => {
@@ -51,66 +48,10 @@ describe("readErrorResponse", () => {
         expect(data).toEqual(body);
     });
 
-    test("invokes the unauthenticated handler on 401 and leaves the body empty", () => {
-        const handler = vi.fn();
-        onUnauthenticated(handler);
-
-        const { status, data } = readErrorResponse(responseError(401, { x: 1 }));
-
-        expect(handler).toHaveBeenCalledTimes(1);
-        expect(status).toBe(401);
-        expect(data).toBeUndefined();
-    });
-
-    test("supports an async unauthenticated handler on 401", () => {
-        const handler = vi.fn(async () => {});
-        onUnauthenticated(handler);
-
-        readErrorResponse(responseError(401, {}));
-
-        expect(handler).toHaveBeenCalledTimes(1);
-    });
-
-    test("a rejecting async handler is logged, not left unhandled", async () => {
-        const failure = new Error("redirect failed");
-        const errorSpy = vi.spyOn(console, "error");
-        onUnauthenticated(() => Promise.reject(failure));
-
-        const { status } = readErrorResponse(responseError(401, {}));
-        await new Promise((resolve) => setTimeout(resolve, 0));
-
-        expect(status).toBe(401);
-        expect(errorSpy).toHaveBeenCalledWith(failure);
-    });
-
-    test("a throwing handler doesn't replace the 401 result", () => {
-        const errorSpy = vi.spyOn(console, "error");
-        onUnauthenticated(() => {
-            throw new Error("boom");
-        });
-
-        const { status } = readErrorResponse(responseError(401, {}));
-
-        expect(status).toBe(401);
-        expect(errorSpy).toHaveBeenCalled();
-    });
-
     test("keeps the original axios error as the cause of a thrown error", () => {
         const original = responseError(500, { message: "x" }, "boom");
 
         expect(() => readErrorResponse(original)).toThrow(expect.objectContaining({ cause: original }));
-    });
-
-    test("replacing the handler means only the latest one runs", () => {
-        const first = vi.fn();
-        const second = vi.fn();
-        onUnauthenticated(first);
-        onUnauthenticated(second);
-
-        readErrorResponse(responseError(401, {}));
-
-        expect(first).not.toHaveBeenCalled();
-        expect(second).toHaveBeenCalledTimes(1);
     });
 
     test.each([403, 404, 409, 429, 500])(
@@ -125,16 +66,20 @@ describe("readErrorResponse", () => {
         }
     );
 
-    test("a 401 with an error body calls the handler and leaves the body empty", () => {
-        const handler = vi.fn();
-        onUnauthenticated(handler);
+    test("a 401 is an error like any other: no handler runs, an error body is read", () => {
+        const body = { errorCode: "unauthenticated", message: "Unauthenticated." };
 
-        const { data } = readErrorResponse(
-            responseError(401, { errorCode: "unauthenticated", message: "Unauthenticated" })
-        );
+        const { status, data } = readErrorResponse(responseError(401, body));
 
-        expect(handler).toHaveBeenCalledTimes(1);
-        expect(data).toBeUndefined();
+        expect(status).toBe(401);
+        expect(data).toEqual(body);
+        expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    test("a 401 without a @qnx/response body throws, as a 500 does", () => {
+        const original = responseError(401, { message: "Unauthenticated." });
+
+        expect(() => readErrorResponse(original)).toThrow(expect.objectContaining({ cause: original }));
     });
 
     test.each([
@@ -181,22 +126,20 @@ describe("readErrorResponse", () => {
 
         const { data } = readErrorResponse<typeof body>(caught);
 
-        expectTypeOf(data).toEqualTypeOf<typeof body | undefined>();
+        expectTypeOf(data).toEqualTypeOf<typeof body>();
         expect(data).toEqual(body);
     });
 
     test("types the body of an unknown error as a @qnx/response error by default", () => {
         const caught: unknown = responseError(409, { errorCode: "conflict" });
 
-        expectTypeOf(readErrorResponse(caught).data).toEqualTypeOf<
-            ApiErrorResponseValue | undefined
-        >();
+        expectTypeOf(readErrorResponse(caught).data).toEqualTypeOf<ApiErrorResponseValue>();
     });
 
     test("still infers the body type from a typed AxiosError", () => {
         const { data } = readErrorResponse(responseError(400, { errors: { a: ["x"] } }));
 
-        expectTypeOf(data).toEqualTypeOf<{ errors: { a: string[] } } | undefined>();
+        expectTypeOf(data).toEqualTypeOf<{ errors: { a: string[] } }>();
     });
 
     test("a response without a numeric status is treated as no response", () => {
@@ -217,138 +160,5 @@ describe("readErrorResponse", () => {
         expect(() => readErrorResponse(networkError("offline"))).toThrow("offline");
         // The caller gets the error; logging it too would print every offline request twice.
         expect(errorSpy).not.toHaveBeenCalled();
-    });
-
-    describe("onUnauthenticated lifecycle", () => {
-        const fire = () => readErrorResponse(responseError(401, {}));
-
-        test("returns a function that removes the handler", () => {
-            const handler = vi.fn();
-            const remove = onUnauthenticated(handler);
-            remove();
-            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-
-            fire();
-
-            expect(handler).not.toHaveBeenCalled();
-            expect(warn).toHaveBeenCalledTimes(1);
-        });
-
-        test("a handler set in a scope applies while it lives, then the app-wide one is back", () => {
-            const app = vi.fn();
-            const page = vi.fn();
-            onUnauthenticated(app);
-            const scope = effectScope();
-            scope.run(() => onUnauthenticated(page));
-
-            fire();
-            scope.stop();
-            fire();
-
-            expect(page).toHaveBeenCalledTimes(1);
-            expect(app).toHaveBeenCalledTimes(1);
-        });
-
-        test("scopes unmounted out of order leave the latest live handler", () => {
-            const a = vi.fn();
-            const b = vi.fn();
-            onUnauthenticated(vi.fn());
-            const scopeA = effectScope();
-            const scopeB = effectScope();
-            scopeA.run(() => onUnauthenticated(a));
-            scopeB.run(() => onUnauthenticated(b));
-
-            scopeB.stop();
-            fire();
-            scopeA.stop();
-            fire();
-
-            expect(b).not.toHaveBeenCalled();
-            expect(a).toHaveBeenCalledTimes(1);
-        });
-
-        test("an old remover doesn't remove the handler that replaced it", () => {
-            const first = vi.fn();
-            const second = vi.fn();
-            const removeFirst = onUnauthenticated(first);
-            onUnauthenticated(second);
-            removeFirst();
-
-            fire();
-
-            expect(second).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    describe("a 401 handler already running", () => {
-        const fire = () => readErrorResponse(responseError(401, {}));
-
-        test("an async handler runs once for 401s that arrive while it is pending, and again after", async () => {
-            let finish!: () => void;
-            const handler = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
-            onUnauthenticated(handler);
-
-            fire();
-            fire();
-            fire();
-            expect(handler).toHaveBeenCalledTimes(1);
-
-            finish();
-            await new Promise((resolve) => setTimeout(resolve, 0));
-            fire();
-            expect(handler).toHaveBeenCalledTimes(2);
-            finish();
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        });
-
-        test("a handler whose own request gets a 401 doesn't run itself in a loop", async () => {
-            let finish!: () => void;
-            const handler = vi.fn(async () => {
-                // The handler's logout call also gets a 401.
-                fire();
-                await new Promise<void>((resolve) => (finish = resolve));
-            });
-            onUnauthenticated(handler);
-
-            fire();
-
-            expect(handler).toHaveBeenCalledTimes(1);
-            finish();
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        });
-
-        test("a rejecting handler is logged and doesn't block the next 401", async () => {
-            const handler = vi.fn(() => Promise.reject(new Error("nope")));
-            onUnauthenticated(handler);
-
-            fire();
-            await new Promise((resolve) => setTimeout(resolve, 0));
-            fire();
-
-            expect(handler).toHaveBeenCalledTimes(2);
-            expect(console.error).toHaveBeenCalledWith(expect.objectContaining({ message: "nope" }));
-            await new Promise((resolve) => setTimeout(resolve, 0));
-        });
-
-        test("a synchronous handler that causes a 401 itself doesn't recurse", () => {
-            const handler = vi.fn(() => {
-                fire();
-            });
-            onUnauthenticated(handler);
-
-            fire();
-
-            expect(handler).toHaveBeenCalledTimes(1);
-        });
-
-        test("a synchronous handler runs for every 401", () => {
-            const handler = vi.fn();
-            onUnauthenticated(handler);
-
-            fire();
-            fire();
-
-            expect(handler).toHaveBeenCalledTimes(2);
-        });
     });
 });

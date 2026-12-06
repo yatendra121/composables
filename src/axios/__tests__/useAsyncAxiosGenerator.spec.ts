@@ -1,7 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import axios from "axios";
 import type { AxiosInstance, InternalAxiosRequestConfig } from "axios";
-import { setAxiosInstance, onUnauthenticated, useAsyncAxiosGenerator } from "../";
+import { setAxiosInstance, useAsyncAxiosGenerator } from "../";
 import { quietConsole, recordingInstance, rejectingInstance } from "./helpers";
 import type { RecordedCall } from "./helpers";
 
@@ -16,8 +16,6 @@ describe("useAsyncAxiosGenerator", () => {
     beforeEach(() => {
         const { instance } = recordingInstance({ data: { total: 25 } });
         setAxiosInstance(instance);
-        // Make sure 401s never escape via the shared handler.
-        onUnauthenticated(() => {});
     });
 
     test("stops once the cumulative count reaches the total (no off-by-one)", async () => {

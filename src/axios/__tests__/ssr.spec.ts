@@ -1,7 +1,7 @@
 import { describe, test, expect, vi } from "vitest";
 import { createApp, createSSRApp, defineComponent, effectScope, h, nextTick, onServerPrefetch } from "vue";
 import { renderToString } from "vue/server-renderer";
-import { onUnauthenticated, readErrorResponse, setAxiosInstance, useAxios } from "../";
+import { setAxiosInstance, useAxios } from "../";
 import { flush, quietConsole, recordingInstance } from "./helpers";
 
 quietConsole();
@@ -74,25 +74,6 @@ describe("server rendering", () => {
 
         expect(calls).toHaveLength(0);
     });
-
-    test("onUnauthenticated in a server-rendered component isn't kept, so pages don't pile up handlers", async () => {
-        const appWide = vi.fn();
-        const fromPage = vi.fn();
-        onUnauthenticated(appWide);
-        const Page = defineComponent({
-            setup() {
-                onUnauthenticated(fromPage);
-                return () => h("p");
-            }
-        });
-
-        await renderToString(createSSRApp(Page));
-        await renderToString(createSSRApp(Page));
-        readErrorResponse({ response: { status: 401, data: {} } });
-
-        expect(fromPage).not.toHaveBeenCalled();
-        expect(appWide).toHaveBeenCalledTimes(1);
-    });
 });
 
 describe("not server rendering", () => {
@@ -118,22 +99,6 @@ describe("not server rendering", () => {
         app.unmount();
 
         expect(calls).toHaveLength(1);
-    });
-
-    test("a handler in a component mounted on the client registers", () => {
-        const handler = vi.fn();
-        const app = createApp({
-            setup() {
-                onUnauthenticated(handler);
-                return () => null;
-            }
-        });
-        app.mount(document.createElement("div"));
-
-        readErrorResponse({ response: { status: 401, data: {} } });
-        app.unmount();
-
-        expect(handler).toHaveBeenCalledTimes(1);
     });
 });
 

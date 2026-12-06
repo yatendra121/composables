@@ -6,7 +6,6 @@ import type { ShallowRef } from "vue";
 import type { ApiErrorResponseValue } from "@qnx/client";
 import {
     getAxiosInstance,
-    onUnauthenticated,
     provideAxiosInstance,
     readErrorResponse,
     setAxiosInstance,
@@ -32,24 +31,13 @@ describe("types", () => {
             const e: unknown = undefined;
             if (axios.isAxiosError(e)) {
                 // isAxiosError narrows to AxiosError<any>: the default body applies, not any.
-                expectTypeOf(readErrorResponse(e).data).toEqualTypeOf<ApiErrorResponseValue | undefined>();
+                expectTypeOf(readErrorResponse(e).data).toEqualTypeOf<ApiErrorResponseValue>();
             }
             const bare = {} as AxiosError;
-            expectTypeOf(readErrorResponse(bare).data).toEqualTypeOf<ApiErrorResponseValue | undefined>();
+            expectTypeOf(readErrorResponse(bare).data).toEqualTypeOf<ApiErrorResponseValue>();
             const typed = {} as AxiosError<{ code: string }>;
-            expectTypeOf(readErrorResponse(typed).data).toEqualTypeOf<{ code: string } | undefined>();
-            expectTypeOf(readErrorResponse<{ code: string }>(e).data).toEqualTypeOf<
-                { code: string } | undefined
-            >();
-        }
-    });
-
-    test("onUnauthenticated takes a handler whatever it returns, and returns a remover", () => {
-        if (never) {
-            const push = (to: string): Promise<string | undefined> => Promise.resolve(to);
-            expectTypeOf(onUnauthenticated(() => push("/login"))).toEqualTypeOf<() => void>();
-            onUnauthenticated(async () => {});
-            onUnauthenticated(() => {});
+            expectTypeOf(readErrorResponse(typed).data).toEqualTypeOf<{ code: string }>();
+            expectTypeOf(readErrorResponse<{ code: string }>(e).data).toEqualTypeOf<{ code: string }>();
         }
     });
 
@@ -184,13 +172,6 @@ describe("types", () => {
             provideAxiosInstance({ baseURL: "/api" });
             // @ts-expect-error -- not an axios config option
             setAxiosInstance({ baseUrl: "/api" });
-        }
-    });
-
-    test("onUnauthenticated's handler takes no arguments", () => {
-        if (never) {
-            // @ts-expect-error -- nothing is passed to the handler
-            onUnauthenticated((status: number) => status);
         }
     });
 

@@ -21,7 +21,6 @@ describe("public exports", () => {
         expect(Object.keys(axiosEntry).sort()).toEqual([
             "axiosInstanceKey",
             "getAxiosInstance",
-            "onUnauthenticated",
             "provideAxiosInstance",
             "readErrorResponse",
             "setAxiosInstance",

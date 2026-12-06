@@ -15,9 +15,7 @@ import {
 import type { AxiosResponse, InternalAxiosRequestConfig } from "axios";
 import type { Component } from "vue";
 import {
-    onUnauthenticated,
     provideAxiosInstance,
-    readErrorResponse,
     setAxiosInstance,
     useAsyncAxios,
     useAsyncAxiosGenerator,
@@ -79,7 +77,6 @@ let root: HTMLElement;
 beforeEach(() => {
     api = deferredAxios();
     setAxiosInstance(api.instance);
-    onUnauthenticated(() => {});
     warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     root = document.createElement("div");
 });
@@ -263,50 +260,6 @@ describe("a component using useAxios", () => {
         await settle();
         expect(root.textContent).toBe("Savesaved #7");
         expect(root.querySelector("button")?.disabled).toBe(false);
-        app.unmount();
-    });
-});
-
-describe("onUnauthenticated in a component", () => {
-    test("applies while the component is mounted; the app-wide handler is back after it unmounts", async () => {
-        const appWide = vi.fn();
-        const inPage = vi.fn();
-        onUnauthenticated(appWide);
-        const show = ref(true);
-        const Page = defineComponent({
-            setup() {
-                onUnauthenticated(inPage);
-                return () => null;
-            }
-        });
-        const app = mount({ render: () => (show.value ? h(Page) : null) });
-
-        readErrorResponse({ response: { status: 401 } });
-        show.value = false;
-        await nextTick();
-        readErrorResponse({ response: { status: 401 } });
-
-        expect(inPage).toHaveBeenCalledTimes(1);
-        expect(appWide).toHaveBeenCalledTimes(1);
-        app.unmount();
-    });
-
-    test("a 401 from the component's own useAxios runs its handler", async () => {
-        const handler = vi.fn();
-        const app = mount(
-            defineComponent({
-                setup() {
-                    onUnauthenticated(handler);
-                    useAxios("/me");
-                    return () => null;
-                }
-            })
-        );
-
-        api.requests[0].respond(401, { message: "Unauthenticated." });
-        await settle();
-
-        expect(handler).toHaveBeenCalledTimes(1);
         app.unmount();
     });
 });

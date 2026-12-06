@@ -12,7 +12,6 @@ Vue composables for calling an API with axios, plus helpers to turn objects into
   - [useAsyncAxios](#useasyncaxios)
   - [useAsyncAxiosGenerator](#useasyncaxiosgenerator)
   - [readErrorResponse](#readerrorresponse)
-  - [onUnauthenticated](#onunauthenticated)
   - [setAxiosInstance, provideAxiosInstance, getAxiosInstance](#setaxiosinstance-provideaxiosinstance-getaxiosinstance)
 - [Form helpers](#-form-helpers)
   - [objectToFormData](#objecttoformdata)
@@ -33,7 +32,7 @@ Vue composables for calling an API with axios, plus helpers to turn objects into
 | 🧹 Cleans up after itself | A request still in flight is aborted when its component unmounts or its URL changes |
 | 🔄 Promise requests | `useAsyncAxios` for a one-off request you `await` |
 | 📄 Pagination | `useAsyncAxiosGenerator` walks a paged list one page at a time |
-| 🚫 Error handling | Field errors from 400/422 and `@qnx/response` error bodies land in `errorData`; a 401 runs your `onUnauthenticated` handler |
+| 🚫 Error handling | Field errors from 400/422 and `@qnx/response` error bodies land in `errorData`; anything else lands in `error` |
 | 📦 Form helpers | Convert objects, including `reactive()` forms, to `FormData` or a query string |
 | 🧠 Typed | Typed bodies and errors, with `unknown` instead of `any` by default |
 
@@ -73,12 +72,18 @@ Point the composables at your API once, at startup:
 ```ts
 // main.ts
 import { createApp } from 'vue'
-import { onUnauthenticated, setAxiosInstance } from '@qnx/composables/axios'
+import axios from 'axios'
+import { setAxiosInstance } from '@qnx/composables/axios'
 import App from './App.vue'
 import router from './router'
 
-setAxiosInstance({ baseURL: '/api' })
-onUnauthenticated(() => router.push('/login'))
+const api = setAxiosInstance({ baseURL: '/api' })
+
+// The library leaves a 401 to your app: send the user to the login page here.
+api.interceptors.response.use(undefined, (error) => {
+  if (axios.isAxiosError(error) && error.response?.status === 401) void router.push('/login')
+  return Promise.reject(error)
+})
 
 createApp(App).use(router).mount('#app')
 ```
@@ -347,7 +352,7 @@ export async function createUser(name: string) {
     return user.id
   } catch (e) {
     const { status, data } = readErrorResponse(e)
-    console.log(status, data?.errors) // 422 { name: ['The name is required.'] }
+    console.log(status, data.errors) // 422 { name: ['The name is required.'] }
   }
 }
 ```
@@ -514,7 +519,7 @@ Reads a failed request's status and error body. `useAxios` uses it to fill `erro
 
 ```ts
 readErrorResponse<T = ApiErrorResponseValue>(error: unknown): ErrorResponse<T>
-// ErrorResponse<T> = { status: number; statusText: string; data: T | undefined }
+// ErrorResponse<T> = { status: number; statusText: string; data: T }
 ```
 
 **Parameters:** `error`, what the request rejected with.
@@ -523,9 +528,8 @@ readErrorResponse<T = ApiErrorResponseValue>(error: unknown): ErrorResponse<T>
 
 | Response | Result |
 | --- | --- |
-| 401 | Runs the [`onUnauthenticated`](#onunauthenticated) handler; `data` is `undefined` |
 | 400 or 422 | `data` is the body, whatever its shape |
-| Any other status with a `@qnx/response` error body (one with a string `errorCode`), such as 403, 404 or 409 | `data` is the body |
+| Any other status with a `@qnx/response` error body (one with a string `errorCode`), such as 401, 403, 404 or 409 | `data` is the body |
 | Anything else, or no response at all | Throws an `Error` whose `cause` is the original error |
 
 Because it throws for errors it can't read, a network failure or a 500 page isn't mistaken for a validation error.
@@ -537,8 +541,8 @@ try {
   await useAsyncAxios('/users', { method: 'POST', data: form })
 } catch (e) {
   const { status, data } = readErrorResponse(e)
-  if (status === 422) fieldErrors.value = data?.errors ?? {}
-  else alert(data?.message)
+  if (status === 422) fieldErrors.value = data.errors ?? {}
+  else alert(data.message)
 }
 ```
 
@@ -546,48 +550,8 @@ try {
 
 ```ts
 const { data } = readErrorResponse<{ detail: string }>(e)
-data?.detail // string | undefined
+data.detail // string
 ```
-
-### onUnauthenticated
-
-Sets what happens when a request gets a 401, typically sending the user to the login page.
-
-```ts
-onUnauthenticated(handler: () => unknown): () => void
-```
-
-**Parameters:** `handler`, called with no arguments; what it returns is ignored.
-
-**Returns** a function that removes the handler.
-
-Set it once for the whole app, at startup:
-
-```ts
-import { onUnauthenticated } from '@qnx/composables/axios'
-
-onUnauthenticated(() => router.push('/login'))
-```
-
-Calling it again replaces the app-wide handler. If several requests get a 401 at once, a handler that returns a promise runs once, not once per request:
-
-```ts
-onUnauthenticated(async () => {
-  await auth.logout()
-  await router.push('/login')
-})
-```
-
-Called in a component's `setup`, the handler applies only while that component is mounted, in place of the app-wide one, and is removed when it unmounts:
-
-```ts
-// In a checkout page: keep the cart and show a login dialog instead of leaving
-onUnauthenticated(() => {
-  showLoginDialog.value = true
-})
-```
-
-Until you set a handler, a 401 logs a warning.
 
 ### setAxiosInstance, provideAxiosInstance, getAxiosInstance
 
@@ -775,8 +739,7 @@ While Vue renders on the server (`renderToString` or a stream):
 
 - **`useAxios` doesn't send its request.** The render doesn't wait for it, so its body would be thrown away, and a relative `baseURL` such as `/api` fails on the server. It renders the loading state (`isLoading` is `true`), which is what the client renders first, so hydration matches, and the client then sends the request. A request you send yourself, with `execute()` or `useAsyncAxios` (as in `onServerPrefetch`), is still sent.
 - **No state is carried from server to client.** If the server renders data that `useAxios` fetched, the client's first render shows the loading state and hydration won't match. To render fetched data on the server, use your framework's tools for it, such as Nuxt's `useFetch` or `useAsyncData`, or Pinia state transfer.
-- **`onUnauthenticated` in a component does nothing.** The server never unmounts components, so the handler would never be removed and each page rendered would add one.
-- **`setAxiosInstance` and an app-wide `onUnauthenticated` are shared by every request the server handles.** Call them once at startup. For an instance per request, such as one that forwards the visitor's cookies, use [`provideAxiosInstance`](#setaxiosinstance-provideaxiosinstance-getaxiosinstance) on each request's app; with `setAxiosInstance`, concurrent requests would use each other's.
+- **`setAxiosInstance` is shared by every request the server handles.** Call it once at startup. For an instance per request, such as one that forwards the visitor's cookies, use [`provideAxiosInstance`](#setaxiosinstance-provideaxiosinstance-getaxiosinstance) on each request's app; with `setAxiosInstance`, concurrent requests would use each other's.
 
 Outside a server render, as in a Node script or a test, `useAxios` sends its request as usual.
 
@@ -809,7 +772,7 @@ export default defineConfig({
 | `useAxios` / `useAsyncAxios` cancel through a `CancelToken` | Through an `AbortSignal`. A mock adapter must listen to `config.signal` |
 | `useAsyncAxios(url, config, { cancelToken })` | `useAsyncAxios(url, { ...config, signal })` |
 | `cancelToken` export | `axios.CancelToken`, or better an `AbortController` |
-| `setHandleUnauthenticated(fn)` | `onUnauthenticated(fn)` |
+| `setHandleUnauthenticated(fn)` | Removed. Redirect from a response interceptor on your axios instance, as in [Quick start](#-quick-start). A 401 with a `@qnx/response` error body lands in `errorData`, any other in `error` |
 | `const { eResponse } = await useErrorResponse().getErrorResponse(e)` | `const { data } = readErrorResponse(e)`; `status` and `statusText` are plain values |
 | `useAsyncAxiosGenerator(url, config, { page_size, queryParams, ... })` | `useAsyncAxiosGenerator(url, { ...config, pageSize, params, ... })`. `params` is sent as axios `params`, so an array is sent as `ids[]=1` instead of `ids[0]=1` |
 | `AsyncAxiosGeneratorOptions` type | `UseAsyncAxiosGeneratorOptions` |

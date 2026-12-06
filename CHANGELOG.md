@@ -1,3 +1,11 @@
+## Unreleased
+
+Breaking changes
+
+- onUnauthenticated is removed: what a 401 does, such as sending the user to the login page, is the app's to decide. Add a response interceptor to your axios instance; the readme's Quick start shows one
+- readErrorResponse / useAxios: a 401 is read like any other status. A `@qnx/response` error body fills `data` / `errorData`; any other body throws / sets `error`. It used to run the handler and leave both empty
+- readErrorResponse: `data` is typed `T` instead of `T | undefined`, as only a 401 left it empty
+
 ## 1.0.0-beta.0 (2026-12-06)
 
 Breaking changes

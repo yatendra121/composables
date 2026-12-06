@@ -7,7 +7,6 @@ import { renderToString } from "vue/server-renderer";
 import type { AxiosInstance } from "axios";
 import type { ApiErrorResponseValue } from "@qnx/client";
 import {
-    onUnauthenticated,
     provideAxiosInstance,
     readErrorResponse,
     setAxiosInstance,
@@ -102,7 +101,6 @@ beforeEach(() => {
     closedEarly = 0;
     api = axios.create({ baseURL: base });
     setAxiosInstance(api);
-    onUnauthenticated(() => {});
 });
 
 /** Waits until `check` passes, or fails after a second. */
@@ -161,16 +159,19 @@ describe("useAxios over HTTP", () => {
         expect(error.value).toBeUndefined();
     });
 
-    test("a 401 runs the onUnauthenticated handler once and leaves errorData and error empty", async () => {
-        const handler = vi.fn();
-        onUnauthenticated(handler);
+    test("a 401 is left to the app: an interceptor on its instance sees it, and it lands in error", async () => {
+        const unauthenticated = vi.fn();
+        api.interceptors.response.use(undefined, (e: unknown) => {
+            if (axios.isAxiosError(e) && e.response?.status === 401) unauthenticated();
+            return Promise.reject(e);
+        });
 
         const { errorData, error, isFinished } = useAxios("/401");
         await until(() => expect(isFinished.value).toBe(true));
 
-        expect(handler).toHaveBeenCalledTimes(1);
+        expect(unauthenticated).toHaveBeenCalledTimes(1);
         expect(errorData.value).toBeUndefined();
-        expect(error.value).toBeUndefined();
+        expect(error.value?.message).toBe("Request failed with status code 401");
     });
 
     test("a 500 HTML page lands in error, with axios's error and its status as the cause", async () => {
