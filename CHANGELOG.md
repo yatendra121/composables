@@ -1,4 +1,4 @@
-## Unreleased
+## 1.0.0-beta.2 (2026-12-06)
 
 A smaller API, cut down to what the apps using it need. One entry point, five functions and the response classes.
 
