@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vitest";
 import axios from "axios";
-import { KeepAlive, createApp, defineComponent, effectScope, h, nextTick, ref } from "vue";
+import { KeepAlive, createApp, defineComponent, effectScope, h, nextTick, ref, watch } from "vue";
 import type { Component, Ref, ShallowRef } from "vue";
-import type { ApiErrorResponseValue } from "@qnx/client";
+import type { ApiResponseValue } from "@qnx/client";
 import { setAxiosInstance, useAxios } from "../";
 import { deferredAxios, flush } from "./helpers";
 
@@ -82,6 +82,18 @@ describe("useAxios", () => {
         expect(error.value?.message).toBe("Request failed with status code 500");
     });
 
+    test("a 422 with an empty body lands in error, so it isn't missed", async () => {
+        const { execute, errorData, error } = useAxios("/users", { immediate: false });
+
+        void execute();
+        await flush();
+        api.requests[0].respond(422, "");
+        await flush();
+
+        expect(errorData.value).toBeUndefined();
+        expect(axios.isAxiosError(error.value)).toBe(true);
+    });
+
     test("a rejection that isn't an Error is wrapped, keeping it as the cause", async () => {
         const { execute, error } = useAxios("/users", { immediate: false });
 
@@ -119,6 +131,22 @@ describe("useAxios", () => {
         await expect(second).resolves.toBe("second");
         expect(data.value).toBe("second");
         expect(isLoading.value).toBe(false);
+    });
+
+    test("isLoading stays true while a new request replaces the one in flight", async () => {
+        const { execute, isLoading } = useAxios("/x", { immediate: false });
+        const seen: boolean[] = [];
+        const stop = watch(isLoading, (value) => seen.push(value), { flush: "sync" });
+
+        void execute();
+        void execute();
+        await flush();
+        expect(seen).toEqual([true]);
+
+        api.requests[1].respond(200, "done");
+        await flush();
+        expect(seen).toEqual([true, false]);
+        stop();
     });
 
     test("abort() stops the request and leaves the refs as they were", async () => {
@@ -231,7 +259,7 @@ describe("useAxios", () => {
     test("types: data and errorData follow the type arguments; isLoading is read-only", () => {
         const { data, errorData, isLoading } = useAxios<{ id: number }>("/x", { immediate: false });
         expectTypeOf(data).toEqualTypeOf<ShallowRef<{ id: number } | undefined>>();
-        expectTypeOf(errorData).toEqualTypeOf<ShallowRef<ApiErrorResponseValue | undefined>>();
+        expectTypeOf(errorData).toEqualTypeOf<ShallowRef<ApiResponseValue | undefined>>();
         expectTypeOf(isLoading).toEqualTypeOf<Readonly<Ref<boolean>>>();
 
         const custom = useAxios<unknown, { detail: string }>("/x", { immediate: false });
@@ -346,6 +374,30 @@ describe("useAxios in components", () => {
         expect(api.requests[0].aborted).toBe(false);
         expect(root.textContent).toBe("Ann");
         expect(api.requests).toHaveLength(1);
+        app.unmount();
+    });
+
+    test("a URL getter that throws doesn't break setup; the request is sent once it works", async () => {
+        const user = ref<{ id: number }>();
+        const app = mount(
+            defineComponent({
+                setup() {
+                    const { data, error } = useAxios<{ name: string }>(() => `/users/${user.value!.id}`);
+                    return () => h("p", error.value ? "No user" : data.value?.name);
+                }
+            })
+        );
+        await settle();
+        expect(root.textContent).toBe("No user");
+        expect(api.requests).toHaveLength(0);
+
+        user.value = { id: 5 };
+        await settle();
+        api.requests[0].respond(200, { name: "Ann" });
+        await settle();
+
+        expect(api.requests.map((r) => r.url)).toEqual(["/users/5"]);
+        expect(root.textContent).toBe("Ann");
         app.unmount();
     });
 

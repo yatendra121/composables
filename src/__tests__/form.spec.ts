@@ -39,6 +39,10 @@ describe("objectToFormData", () => {
         expect(fd.get("attachments[0]")).toBeInstanceOf(Blob);
     });
 
+    test("a cleared field isn't sent", () => {
+        expect(entries(objectToFormData({ id: 1, bio: "", photo: null }))).toEqual([["id", "1"]]);
+    });
+
     test("only copies own enumerable properties", () => {
         const data = Object.create({ inherited: "no" }) as Record<string, string>;
         data.own = "yes";

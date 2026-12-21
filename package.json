@@ -12,7 +12,9 @@
     "funding": "https://github.com/sponsors/yatendra121",
     "scripts": {
         "build": "vite build",
+        "test": "vitest run",
         "test:unit": "vitest",
+        "test:dist": "node scripts/check-dist.mjs",
         "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json"
     },
     "files": [

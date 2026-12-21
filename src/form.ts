@@ -31,7 +31,7 @@ const walk = (obj: object, prefix: string, visit: (key: string, value: string | 
 
 /**
  * Converts an object, such as a form's values, to `FormData`, for a request that uploads
- * files.
+ * files. An empty value isn't sent, so a field the user cleared isn't in the request.
  *
  * @example
  * ```ts

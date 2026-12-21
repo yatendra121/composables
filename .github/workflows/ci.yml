@@ -5,6 +5,7 @@ on:
         branches:
             - main
             - next
+            - feat/v1.0.0
 
     pull_request:
         branches:
@@ -44,6 +45,9 @@ jobs:
 
             - name: Build
               run: pnpm build
+
+            - name: Check the built package
+              run: pnpm test:dist
 
             - name: Unit test
               run: pnpm test:unit

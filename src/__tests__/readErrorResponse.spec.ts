@@ -2,10 +2,10 @@ import { describe, expect, expectTypeOf, test } from "vitest";
 import { AxiosError } from "axios";
 import { readErrorResponse } from "../readErrorResponse";
 import { responseError } from "./helpers";
-import type { ApiErrorResponseValue } from "@qnx/client";
+import type { ApiResponseValue } from "@qnx/client";
 
 describe("readErrorResponse", () => {
-    test.each([400, 422])("reads a %i whatever its body", (status) => {
+    test.each([400, 422])("reads a %i whatever the shape of its body", (status) => {
         const body = { errors: { email: ["required"] } };
 
         expect(readErrorResponse(responseError(status, body))).toEqual({
@@ -13,6 +13,21 @@ describe("readErrorResponse", () => {
             statusText: `status ${status}`,
             data: body
         });
+    });
+
+    test.each([400, 422])("reads a %i with a text body", (status) => {
+        expect(readErrorResponse<string>(responseError(status, "Invalid email")).data).toBe("Invalid email");
+    });
+
+    test.each([
+        [400, ""],
+        [422, ""],
+        [422, null],
+        [422, undefined]
+    ])("throws a %i with an empty body (%j) again, as is", (status, body) => {
+        const error = responseError(status, body);
+
+        expect(() => readErrorResponse(error)).toThrow(error);
     });
 
     test.each([401, 403, 404, 409, 429, 500])("reads a @qnx/response error body at %i", (status) => {
@@ -40,10 +55,11 @@ describe("readErrorResponse", () => {
         expect(() => readErrorResponse("text")).toThrow("text");
     });
 
-    test("types the body as the @qnx/response error body, or as the type passed", () => {
+    test("types the body as a @qnx/response body with an optional errorCode, or as the type passed", () => {
         const caught: unknown = responseError(422, {});
 
-        expectTypeOf(readErrorResponse(caught).data).toEqualTypeOf<ApiErrorResponseValue>();
+        expectTypeOf(readErrorResponse(caught).data).toEqualTypeOf<ApiResponseValue>();
+        expectTypeOf(readErrorResponse(caught).data.errorCode).toEqualTypeOf<string | undefined>();
         expectTypeOf(readErrorResponse<{ detail: string }>(caught).data).toEqualTypeOf<{ detail: string }>();
     });
 });

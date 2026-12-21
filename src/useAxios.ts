@@ -4,7 +4,7 @@ import { getAxiosInstance } from "./instance";
 import { readErrorResponse } from "./readErrorResponse";
 import type { MaybeRefOrGetter, Ref, ShallowRef } from "vue";
 import type { AxiosRequestConfig } from "axios";
-import type { ApiErrorResponseValue } from "@qnx/client";
+import type { ApiResponseValue } from "@qnx/client";
 
 /** The axios request config, without `url` (the first argument) and `signal` (use `abort()`). */
 export type UseAxiosConfig = Omit<AxiosRequestConfig, "url" | "signal">;
@@ -20,9 +20,9 @@ export interface UseAxiosOptions extends UseAxiosConfig {
 export interface UseAxiosReturn<T, E> {
     /** The body of the latest successful response. Replaced, not mutated, by a new one. */
     data: ShallowRef<T | undefined>;
-    /** The error body of a 400, a 422 or a `@qnx/response` error (see `readErrorResponse`). */
+    /** The body of a 400, a 422 or a `@qnx/response` error (see `readErrorResponse`). */
     errorData: ShallowRef<E | undefined>;
-    /** Any other failure, such as a 500 page or a network error. */
+    /** Any other failure, such as a 500 page, an empty 422 or a network error. */
     error: ShallowRef<Error | undefined>;
     /** True while a request is in flight. */
     isLoading: Readonly<Ref<boolean>>;
@@ -42,7 +42,8 @@ export interface UseAxiosReturn<T, E> {
  *
  * @param url - The URL, or a ref or getter returning it, such as `` () => `/users/${props.id}` ``.
  * @typeParam T - The response body.
- * @typeParam E - The error body in `errorData`. Defaults to the `@qnx/response` error body.
+ * @typeParam E - The error body in `errorData`. Defaults to a `@qnx/response` body, with every
+ *   field optional: a 400 or 422 from something else may have no `errorCode`.
  *
  * @example
  * ```ts
@@ -54,7 +55,7 @@ export interface UseAxiosReturn<T, E> {
  * const save = () => execute({ data: form })
  * ```
  */
-export function useAxios<T = unknown, E = ApiErrorResponseValue>(
+export function useAxios<T = unknown, E = ApiResponseValue>(
     url: MaybeRefOrGetter<string>,
     options: UseAxiosOptions = {}
 ): UseAxiosReturn<T, E> {
@@ -75,7 +76,8 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
     };
 
     const execute = async (overrides: UseAxiosConfig = {}): Promise<T | undefined> => {
-        abort();
+        // Not abort(), which would turn isLoading off and on again between the two requests.
+        controller?.abort();
         const current = new AbortController();
         controller = current;
         isLoading.value = true;
@@ -107,13 +109,23 @@ export function useAxios<T = unknown, E = ApiErrorResponseValue>(
         }
     };
 
+    // A getter that throws, such as one reading a user that hasn't loaded, reads as no URL here:
+    // execute() puts the error in `error`. Thrown from the watcher, it would fail setup.
+    const watchedUrl = () => {
+        try {
+            return toValue(url);
+        } catch {
+            return undefined;
+        }
+    };
+
     if (immediate) void execute();
 
     // Outside a component or effect scope there is nothing to unmount, and a watcher
     // would never be stopped.
     if (getCurrentScope()) {
         onScopeDispose(abort);
-        if (immediate && typeof url !== "string") watch(() => toValue(url), () => void execute());
+        if (immediate && typeof url !== "string") watch(watchedUrl, () => void execute());
     }
 
     return { data, errorData, error, isLoading, execute, abort };
