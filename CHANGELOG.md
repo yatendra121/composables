@@ -1,3 +1,20 @@
+## 1.0.0-beta.3 (2026-12-21)
+
+Breaking changes
+
+- types: `errorData` and what `readErrorResponse` returns as `data` default to `ApiResponseValue` instead of `ApiErrorResponseValue`, so `errorCode` is optional: a 400 or 422 that `@qnx/response` didn't send may have none. Check with `isApiErrorResponse(body)` before passing the body to `new ApiErrorResponse()`, or pass your own type
+- readErrorResponse: a 400 or 422 with an empty body (`""`, `null` or `undefined`) is thrown again instead of returned
+
+Bugs
+
+- useAxios: a 400 or 422 with an empty body sets `error`. It used to put the empty body in `errorData`, so neither `v-if="error"` nor `v-if="errorData"` showed that the request failed
+- useAxios: a URL getter that throws, such as one reading a user that hasn't loaded, no longer breaks the component's setup in development. The error lands in `error`, and the request is sent once the getter returns a URL
+- useAxios: `isLoading` stays `true` when a new request replaces the one in flight. A watcher with `flush: 'sync'` used to see it turn off and on again
+
+Docs
+
+- The readme covers filtered lists, saving, server rendering, how `execute()` merges its config, and that the form helpers leave out a cleared field
+
 ## 1.0.0-beta.2 (2026-12-06)
 
 A smaller API, cut down to what the apps using it need. One entry point, five functions and the response classes.
