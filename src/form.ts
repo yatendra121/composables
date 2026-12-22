@@ -29,7 +29,7 @@ const walk = (obj: object, visit: (key: string, value: string | Blob) => void, p
 /**
  * Converts an object, such as a form's values, to `FormData`, for a request that uploads
  * files. `""` and `null` are sent as an empty string, so the server sees that the user
- * cleared the field. `undefined` and an empty array aren't sent.
+ * cleared the field. `undefined` and an empty array aren't sent. For a `ref`, pass its `.value`.
  *
  * @example
  * ```ts
@@ -45,7 +45,8 @@ export const objectToFormData = (obj: object): FormData => {
 
 /**
  * Converts an object, such as a list's filters, to a URL-encoded query string, without a
- * leading `?`. Empty values (`""` and `null`) and files are left out.
+ * leading `?`. Empty values (`""` and `null`) and files are left out. For a `ref`, pass its
+ * `.value`.
  *
  * @example
  * ```ts

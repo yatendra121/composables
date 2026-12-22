@@ -69,6 +69,11 @@ const { data: users, isLoading, error } = useAxios<User[]>('/users')
 
 ## 🔌 API
 
+| To | Use | A failure |
+| --- | --- | --- |
+| Show data, or a form's loading and error state, in a component | [`useAxios`](#useaxios) | Sets `error`, and `errorData` when there is a body to show |
+| Await a result in a store, a router guard or a handler | [`useAsyncAxios`](#useasyncaxios) | Rejects; read it with [`readErrorResponse`](#readerrorresponse) |
+
 ### setAxiosInstance
 
 ```ts
@@ -85,7 +90,7 @@ useAxios<T = unknown, E = ApiResponseValue>(
   options?: UseAxiosOptions // axios's request config without url and signal, plus { immediate?: boolean }
 ): {
   data: ShallowRef<T | undefined>
-  error: ShallowRef<Error | undefined>
+  error: ShallowRef<(Error & { response?: AxiosResponse<unknown> }) | undefined>
   errorData: ShallowRef<E | undefined>
   isLoading: Readonly<Ref<boolean>>
   execute: (config?: UseAxiosConfig) => Promise<T | undefined>
@@ -98,13 +103,15 @@ Sends a request and keeps its state in refs.
 | Returns | |
 | --- | --- |
 | `data` | The body of the latest successful response. It keeps its value while the next request loads. |
-| `error` | Set by every failure: axios's own error, so the status is in `error.value.response?.status` once `axios.isAxiosError(error.value)`. |
+| `error` | Set by every failure. If the server answered, `error.value.response` has the `status`: `v-if="error?.response?.status === 404"`. |
 | `errorData` | Set along with `error` when the failure has a body the user can act on: a 400 or 422 with a body, or a `@qnx/response` error at any status (see [`readErrorResponse`](#readerrorresponse)). |
 | `isLoading` | `true` while a request is in flight. |
 | `execute(config?)` | Sends the request, with `config` merged over the options: a `params` or `headers` here replaces the one in the options, it isn't combined with it. Resolves with the body, or `undefined` if it failed or was aborted; it never rejects. A success without a body, such as a 204, resolves with `""`, so compare with `undefined`. |
 | `abort()` | Aborts the request in flight. |
 
-- By default the request is sent right away. When the URL is a ref or a getter, it is sent again whenever the URL changes. With `immediate: false`, nothing is sent until you call `execute()`.
+- By default the request is sent right away. When the URL is a ref or a getter, it is sent again whenever the URL changes. With `immediate: false`, nothing is sent until you call `execute()`: use it for a save, or the `POST` is sent when the component is set up.
+- Destructure the result, as in these examples. Vue doesn't unwrap refs inside a plain object in a template, so in `const users = useAxios(…)`, `v-if="users.isLoading"` is always true.
+- In a template, write `@click="execute()"` with the parentheses. Without them, the click event is passed as the config.
 - A URL getter that throws sets `error` and sends nothing; the request is sent once the getter returns a URL. To wait for a value without showing an error, see [Waiting for a value](#waiting-for-a-value).
 - `error` and `errorData` are cleared when the next request is sent. `data` isn't, so check `error` before showing it: after a failure it still holds the previous record.
 - Only the latest request writes the refs: a new request aborts the one in flight.
@@ -115,6 +122,7 @@ Sends a request and keeps its state in refs.
 const { data: user, isLoading } = useAxios<User>(() => `/users/${props.id}`)
 
 // Sent on submit; a 422's field errors land in errorData
+const form = reactive({ name: '', email: '' })
 const { execute, errorData, isLoading: saving } = useAxios<User>('/users', {
   method: 'POST',
   immediate: false
@@ -124,6 +132,8 @@ const save = async () => {
   if (user !== undefined) router.push(`/users/${user.id}`)
 }
 ```
+
+If the form is a `ref`, send its value: `execute({ data: form.value })`. axios can't turn a `ref` into JSON, so nothing would be sent and `error` would be set.
 
 A form shows the field errors from `errorData`, and a general message for any other failure:
 
@@ -211,7 +221,7 @@ In both:
 - `0` and `false` are sent; `undefined`, `NaN`, an invalid `Date` and functions are left out
 - a `Date` is sent as its ISO string
 - a `File` or `Blob` goes into `FormData` as is; a query string leaves it out
-- refs inside the object aren't unwrapped, and a `Map` or `Set` is left out: pass plain or `reactive()` objects and arrays
+- pass a plain or `reactive()` object; for a `ref`, pass its `.value`, as in `objectToFormData(form.value)`. A `ref` itself, or one inside the object, isn't unwrapped, and a `Map` or `Set` is left out
 
 `FormData` has no `null` and no empty array. A file field that is `null` is sent as an empty string too: set it to `undefined` to leave it out. An empty array isn't sent, so when the user can remove every item, tell the server yourself: `if (!form.tags.length) formData.append('tags', '')`.
 

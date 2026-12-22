@@ -93,7 +93,7 @@ describe("over HTTP", () => {
 
         await until(() => expect(isLoading.value).toBe(false));
         expect(errorData.value).toEqual(validation);
-        expect((error.value as AxiosError).response?.status).toBe(422);
+        expect(error.value?.response?.status).toBe(422);
     });
 
     test("a 409 with a @qnx/response body is readable from useAsyncAxios's rejection", async () => {
@@ -108,7 +108,7 @@ describe("over HTTP", () => {
         await until(() => expect(isLoading.value).toBe(false));
         expect(errorData.value).toBeUndefined();
         expect(error.value).toBeInstanceOf(AxiosError);
-        expect((error.value as AxiosError).response?.status).toBe(500);
+        expect(error.value?.response?.status).toBe(500);
     });
 
     test("a 401 is left to the app: an interceptor on its instance sees it", async () => {

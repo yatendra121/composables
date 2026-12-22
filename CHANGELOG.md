@@ -6,9 +6,14 @@ Breaking changes
 - objectToFormData: `""` and `null` are sent as an empty string instead of being left out, so a field the user cleared reaches the server. `undefined` and empty arrays still aren't sent. This applies to `VqForm` with `form-data` too: a server that rejects an empty optional field, such as `price=`, must now accept it. `objectToQueryString` still leaves empty values out
 - deps: `axios` 1.2.4 or later is required. The types of 1.2.3 made `headers` required in every config
 
+Types
+
+- useAxios: `error` is typed with an optional `response`, so `error.value?.response?.status` works without `axios.isAxiosError()`
+- `UseAxiosReturn` has the same defaults as `useAxios`, so `UseAxiosReturn<User>` works
+
 Docs
 
-- The readme covers waiting for a value the URL needs, and that `execute()` resolves with `""` for a success without a body
+- The readme covers when to use `useAxios` or `useAsyncAxios`, waiting for a value the URL needs, that `execute()` resolves with `""` for a success without a body, and that a `ref` form is sent as `form.value`
 
 ## 1.0.0-beta.3 (2026-12-21)
 

@@ -1,5 +1,7 @@
 import { describe, expectTypeOf, test } from "vitest";
 import { reactive } from "vue";
+import type { Ref } from "vue";
+import type { UseAxiosReturn } from "../";
 import { objectToFormData, objectToQueryString, useAsyncAxios, useAxios } from "../";
 
 // Compile-time checks: `pnpm type-check` fails when one breaks. The bodies never run.
@@ -27,6 +29,21 @@ describe("types", () => {
         if (never) {
             expectTypeOf(useAsyncAxios<Filters>("/x")).toEqualTypeOf<Promise<Filters>>();
             expectTypeOf(useAsyncAxios("/x")).toEqualTypeOf<Promise<unknown>>();
+        }
+    });
+
+    test("UseAxiosReturn has the same defaults as useAxios", () => {
+        if (never) {
+            expectTypeOf(useAxios("/x")).toEqualTypeOf<UseAxiosReturn>();
+            expectTypeOf(useAxios<Filters>("/x")).toEqualTypeOf<UseAxiosReturn<Filters>>();
+        }
+    });
+
+    test("error has the response without a type guard, and is still an Error", () => {
+        if (never) {
+            const { error } = useAxios("/x");
+            expectTypeOf(error.value?.response?.status).toEqualTypeOf<number | undefined>();
+            expectTypeOf(error).toExtend<Ref<Error | undefined>>();
         }
     });
 

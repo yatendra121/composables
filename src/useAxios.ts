@@ -3,7 +3,7 @@ import axios from "axios";
 import { getAxiosInstance } from "./instance";
 import { readErrorResponse } from "./readErrorResponse";
 import type { MaybeRefOrGetter, Ref, ShallowRef } from "vue";
-import type { AxiosRequestConfig } from "axios";
+import type { AxiosRequestConfig, AxiosResponse } from "axios";
 import type { ApiResponseValue } from "@qnx/client";
 
 /** The axios request config, without `url` (the first argument) and `signal` (use `abort()`). */
@@ -12,19 +12,21 @@ export type UseAxiosConfig = Omit<AxiosRequestConfig, "url" | "signal">;
 export interface UseAxiosOptions extends UseAxiosConfig {
     /**
      * Send the request right away and, when the URL is a ref or getter, again whenever it
-     * changes. Defaults to `true`. With `false`, nothing is sent until `execute()`.
+     * changes. Defaults to `true`, for loading data. Set it to `false` for a request the user
+     * starts, such as a save: nothing is sent until `execute()`.
      */
     immediate?: boolean;
 }
 
-export interface UseAxiosReturn<T, E> {
+export interface UseAxiosReturn<T = unknown, E = ApiResponseValue> {
     /** The body of the latest successful response. Replaced, not mutated, by a new one. */
     data: ShallowRef<T | undefined>;
     /**
-     * The failed request's error, whatever the reason: axios's own, with the `response` and its
-     * status. Cleared when the next request is sent. An abort isn't a failure.
+     * The failed request's error, whatever the reason. If the server answered, it has the
+     * `response`, as in `error.value?.response?.status === 404`. Cleared when the next request
+     * is sent. An abort isn't a failure.
      */
-    error: ShallowRef<Error | undefined>;
+    error: ShallowRef<(Error & { response?: AxiosResponse<unknown> }) | undefined>;
     /**
      * Set with `error` when there is a body to show the user, such as a 422's field errors: the
      * body of a 400, a 422 or a `@qnx/response` error (see `readErrorResponse`).
@@ -57,6 +59,7 @@ export interface UseAxiosReturn<T, E> {
  * const { data: user, isLoading } = useAxios<User>(() => `/users/${props.id}`)
  *
  * // Sent on submit; field errors from a 422 land in errorData
+ * const form = reactive({ name: '' })
  * const { execute, errorData } = useAxios<User>('/users', { method: 'POST', immediate: false })
  * const save = () => execute({ data: form })
  * ```
@@ -69,7 +72,7 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
 
     const data = shallowRef<T>();
     const errorData = shallowRef<E>();
-    const error = shallowRef<Error>();
+    const error: UseAxiosReturn["error"] = shallowRef();
     const isLoading = ref(false);
 
     // The controller of the request in flight, if any. An aborted request never writes the refs.
