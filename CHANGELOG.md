@@ -14,6 +14,7 @@ Types
 Docs
 
 - The readme covers when to use `useAxios` or `useAsyncAxios`, waiting for a value the URL needs, that `execute()` resolves with `""` for a success without a body, and that a `ref` form is sent as `form.value`
+- The readme's way to copy `isLoading` to a store missed the first request, and left the loader on when the page was left mid-request. It is fixed, and there are notes on `<KeepAlive>` and on calling `useAxios` after an `await`
 
 ## 1.0.0-beta.3 (2026-12-21)
 

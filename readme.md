@@ -115,7 +115,8 @@ Sends a request and keeps its state in refs.
 - A URL getter that throws sets `error` and sends nothing; the request is sent once the getter returns a URL. To wait for a value without showing an error, see [Waiting for a value](#waiting-for-a-value).
 - `error` and `errorData` are cleared when the next request is sent. `data` isn't, so check `error` before showing it: after a failure it still holds the previous record.
 - Only the latest request writes the refs: a new request aborts the one in flight.
-- In a component, a request still in flight is aborted when the component unmounts.
+- In a component, a request still in flight is aborted when the component unmounts. Call `useAxios` before any `await` in a function; after one, Vue no longer knows the component, so the request isn't aborted or sent again. A top-level `await` in `<script setup>` is fine.
+- Inside `<KeepAlive>`, a hidden page's watchers keep running, so a URL that reads `useRoute()` is requested again when the user goes elsewhere, as `/users/undefined`. Use a prop instead, such as `props.id` with the route's `props: true`.
 
 ```ts
 // Loads now, and again whenever props.id changes
@@ -162,6 +163,13 @@ watch(user, (value) => value && void execute(), { immediate: true })
 
 ```vue
 <button :disabled="saving" @click="save">Save</button>
+```
+
+<a id="a-global-loader"></a>**A global loader.** To show an app-wide loader, copy `isLoading` to your store, and turn it off when the component unmounts: Vue stops the watcher before the request is aborted.
+
+```ts
+watch(isLoading, (value) => (store.loading = value), { immediate: true })
+onScopeDispose(() => (store.loading = false))
 ```
 
 **Server rendering.** `useAxios` sends on the server too, but the server doesn't wait for the answer. Fetch there with `useAsyncAxios` in `onServerPrefetch`, or only in the browser with `immediate: false` and `execute()` in `onMounted`. The instance given to `setAxiosInstance` is shared by every visitor the server renders for, so don't put one user's token or cookies in its defaults.
@@ -266,7 +274,7 @@ Everything is imported from `@qnx/composables`.
 | `useAxios(url, config, { immediate })` | `useAxios(url, { ...config, immediate })` |
 | `useAxios`: aborting on unmount was optional | Always aborted on unmount |
 | `useAxios`: `data.value.field = x` re-renders (deep ref) | `data` is shallow: assign a new object |
-| `useAxios`: writing `loading` | `isLoading` is read-only; to mirror it into a store, sync one way: `watch(isLoading, (value) => (store.loading = value))` |
+| `useAxios`: writing `loading` | `isLoading` is read-only; to show it in a store, see [A global loader](#a-global-loader) |
 | `T` defaults to `any` | `T` defaults to `unknown`: pass the body type, as in `useAxios<User>()` |
 | `const { eResponse } = await useErrorResponse().getErrorResponse(e)` | `const { data } = readErrorResponse(e)`, which throws other failures again |
 | A 400 or 422 with an empty body fills `errorResponse` with it | It sets only `error`, and `readErrorResponse` throws it again |

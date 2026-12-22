@@ -1,6 +1,20 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, test, vi } from "vitest";
 import axios from "axios";
-import { KeepAlive, createApp, defineComponent, effectScope, h, nextTick, ref, watch } from "vue";
+import {
+    KeepAlive,
+    Suspense,
+    createApp,
+    defineComponent,
+    effectScope,
+    h,
+    nextTick,
+    onScopeDispose,
+    reactive,
+    ref,
+    watch
+} from "vue";
+// @ts-expect-error -- the template compiler's helper, left out of vue's types
+import { withAsyncContext } from "vue";
 import type { Component, Ref, ShallowRef } from "vue";
 import type { ApiResponseValue } from "@qnx/client";
 import { setAxiosInstance, useAxios } from "../";
@@ -273,6 +287,24 @@ describe("useAxios", () => {
         scope.stop();
     });
 
+    test("sends once for several changes in a tick, and not at all when the URL stays the same", async () => {
+        const state = reactive({ id: 1, name: "Ann" });
+        const { scope } = inScope(() => useAxios(() => `/users/${state.id}${state.name ? "" : "?new"}`));
+        await flush();
+
+        state.name = "Bob";
+        await nextTick();
+        await flush();
+        expect(api.requests).toHaveLength(1);
+
+        state.id = 2;
+        state.id = 3;
+        await nextTick();
+        await flush();
+        expect(api.requests.map(({ url }) => url)).toEqual(["/users/1", "/users/3"]);
+        scope.stop();
+    });
+
     test("with immediate: false, a changing URL sends nothing; execute() reads its current value", async () => {
         const id = ref(1);
         const { result, scope } = inScope(() => useAxios(() => `/users/${id.value}`, { immediate: false }));
@@ -470,6 +502,69 @@ describe("useAxios in components", () => {
         expect(api.requests[0].aborted).toBe(false);
         expect(root.textContent).toBe("Ann");
         expect(api.requests).toHaveLength(1);
+        app.unmount();
+    });
+
+    test("in KeepAlive, a page whose URL uses a prop sends nothing while it's hidden", async () => {
+        const route = reactive<{ page: string; id?: number }>({ page: "user", id: 1 });
+        const About = defineComponent({ name: "About", setup: () => () => h("p", "About") });
+        const app = mount(
+            defineComponent(() => () => h(KeepAlive, null, route.page === "user" ? h(Profile, { id: route.id }) : h(About)))
+        );
+        await flush();
+        api.requests[0].respond(200, { name: "Ann" });
+        await settle();
+
+        Object.assign(route, { page: "about", id: undefined });
+        await settle();
+
+        expect(root.textContent).toBe("About");
+        expect(api.requests).toHaveLength(1);
+        app.unmount();
+    });
+
+    test("after a top-level await in script setup, it still refetches and aborts on unmount", async () => {
+        const id = ref(1);
+        const Page = defineComponent({
+            async setup() {
+                // What `await ready()` in <script setup> compiles to.
+                const [ready, restore] = withAsyncContext(() => Promise.resolve());
+                await ready;
+                restore();
+                useAxios(() => `/users/${id.value}`);
+                return () => h("p");
+            }
+        });
+        const show = ref(true);
+        const app = mount(defineComponent(() => () => show.value && h(Suspense, null, { default: () => h(Page) })));
+        await settle();
+
+        id.value = 2;
+        await settle();
+        expect(api.requests.map(({ url }) => url)).toEqual(["/users/1", "/users/2"]);
+
+        show.value = false;
+        await settle();
+        expect(api.requests[1].aborted).toBe(true);
+        app.unmount();
+    });
+
+    test("a store's loader turns off when the page is left mid-request, as in the readme", async () => {
+        const store = reactive({ loading: false });
+        const Page = defineComponent(() => {
+            const { isLoading } = useAxios("/users");
+            watch(isLoading, (value) => (store.loading = value), { immediate: true });
+            onScopeDispose(() => (store.loading = false));
+            return () => h("p");
+        });
+        const show = ref(true);
+        const app = mount(defineComponent(() => () => show.value && h(Page)));
+        expect(store.loading).toBe(true);
+
+        show.value = false;
+        await settle();
+
+        expect(store.loading).toBe(false);
         app.unmount();
     });
 
