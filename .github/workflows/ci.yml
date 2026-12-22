@@ -51,3 +51,31 @@ jobs:
 
             - name: Unit test
               run: pnpm test:unit
+
+    # The oldest axios and vue that peerDependencies allow. Update them together.
+    oldest-peers:
+        runs-on: ubuntu-latest
+
+        steps:
+            - uses: actions/checkout@v4
+
+            - name: Install pnpm
+              uses: pnpm/action-setup@v4
+
+            - name: Set node version
+              uses: actions/setup-node@v4
+              with:
+                  node-version: 22.x
+                  cache: pnpm
+
+            - name: Install
+              run: pnpm install --frozen-lockfile
+
+            - name: Install the oldest peers
+              run: pnpm add --save-dev axios@1.2.4 vue@3.3.0
+
+            - name: Type check
+              run: pnpm type-check
+
+            - name: Unit test
+              run: pnpm test
