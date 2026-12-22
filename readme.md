@@ -136,11 +136,11 @@ const save = async () => {
 
 If the form is a `ref`, send its value: `execute({ data: form.value })`. axios can't turn a `ref` into JSON, so nothing would be sent and `error` would be set.
 
-A form shows the field errors from `errorData`, and a general message for any other failure:
+A form shows the field errors from `errorData.errors`, and a general message for any other failure. That includes a 403 or 409, whose body has a message in `errorData.error` but no field errors:
 
 ```vue
 <p v-if="errorData?.errors?.email">{{ errorData.errors.email[0] }}</p>
-<p v-if="error && !errorData">Couldn't save. Try again.</p>
+<p v-if="error && !errorData?.errors">{{ errorData?.error ?? "Couldn't save. Try again." }}</p>
 ```
 
 `data` is a shallow ref: assign a new object to change it (`data.value = { ...data.value, name }`).
@@ -149,8 +149,10 @@ A form shows the field errors from `errorData`, and a general message for any ot
 
 ```ts
 const filters = reactive({ search: '', page: 1 })
-const { data: users } = useAxios<User[]>(() => `/users?${objectToQueryString(filters)}`)
+const { data: users, isLoading } = useAxios<User[]>(() => `/users?${objectToQueryString(filters)}`)
 ```
+
+`users` keeps the old list while the new one loads. Show the loading text with `v-if="isLoading && !users"`, so the list doesn't disappear each time a filter changes.
 
 <a id="waiting-for-a-value"></a>**Waiting for a value.** When the URL needs something that loads later, such as the signed-in user, send the request once it's there. `` `/users/${user.value?.id}` `` would request `/users/undefined`, and an empty URL requests the `baseURL`:
 
@@ -188,8 +190,9 @@ import { readErrorResponse, useAsyncAxios } from '@qnx/composables'
 try {
   const user = await useAsyncAxios<User>('/users', { method: 'POST', data: form })
 } catch (e) {
-  const { status, data } = readErrorResponse(e) // throws again if it isn't a validation error
-  if (status === 422) fieldErrors.value = data.errors ?? {}
+  const { data } = readErrorResponse(e) // throws again if there is no body to show, as for a lost connection
+  if (data.errors) fieldErrors.value = data.errors
+  else message.value = data.error // such as a 403 or 409
 }
 ```
 

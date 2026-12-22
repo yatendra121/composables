@@ -437,6 +437,29 @@ describe("useAxios in components", () => {
         app.unmount();
     });
 
+    test.each([
+        ["a 422 with field errors", 422, { error: "Invalid", errorCode: "validation_failed", errors: { email: ["Taken"] } }, "Taken"],
+        ["a 409 with a message", 409, { error: "Already archived", errorCode: "conflict" }, "Already archived"],
+        ["a 500 page", 500, "<h1>down</h1>", "Couldn't save"]
+    ])("a form written as in the readme shows %s", async (_name, status, body, shown) => {
+        const Form = defineComponent(() => {
+            const { execute, error, errorData } = useAxios("/users", { method: "POST", immediate: false });
+            return () => [
+                h("button", { onClick: () => void execute() }),
+                errorData.value?.errors?.email && h("p", errorData.value.errors.email[0]),
+                error.value && !errorData.value?.errors && h("p", errorData.value?.error ?? "Couldn't save")
+            ];
+        });
+        const app = mount(Form);
+        root.querySelector("button")?.click();
+        await flush();
+        api.requests[0].respond(status, body);
+        await settle();
+
+        expect(root.textContent).toBe(shown);
+        app.unmount();
+    });
+
     test("with immediate: false and a watch, waits for the value the URL needs", async () => {
         const user = ref<{ id: number }>();
         const Orders = defineComponent(() => {

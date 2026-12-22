@@ -28,8 +28,9 @@ export interface ErrorResponse<T = ApiResponseValue> {
  * try {
  *   await useAsyncAxios('/users', { method: 'POST', data: form })
  * } catch (e) {
- *   const { status, data } = readErrorResponse(e)
- *   if (status === 422) fieldErrors.value = data.errors ?? {}
+ *   const { data } = readErrorResponse(e)
+ *   if (data.errors) fieldErrors.value = data.errors
+ *   else message.value = data.error
  * }
  * ```
  */
