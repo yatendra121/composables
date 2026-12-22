@@ -3,6 +3,7 @@ import axios from "axios";
 import {
     KeepAlive,
     Suspense,
+    computed,
     createApp,
     defineComponent,
     effectScope,
@@ -17,6 +18,7 @@ import {
 import { withAsyncContext } from "vue";
 import type { Component, Ref, ShallowRef } from "vue";
 import type { ApiResponseValue } from "@qnx/client";
+import type { AxiosRequestConfig } from "axios";
 import { setAxiosInstance, useAxios } from "../";
 import { deferredAxios, flush } from "./helpers";
 
@@ -71,6 +73,29 @@ describe("useAxios", () => {
         expect(JSON.parse(api.requests[0].config.data as string)).toEqual({ name: "Ann" });
     });
 
+    test("execute()'s config wins over the options, which apply again to the next request", async () => {
+        const { execute } = useAxios("/users", { params: { page: 1 }, timeout: 50, immediate: false });
+
+        void execute({ params: { page: 2 } });
+        await flush();
+        void execute();
+        await flush();
+
+        expect(api.requests.map(({ config }) => config.params)).toEqual([{ page: 2 }, { page: 1 }]);
+        expect(api.requests[0].config.timeout).toBe(50);
+    });
+
+    test("a signal in a shared axios config doesn't stop abort() from working", async () => {
+        const shared: AxiosRequestConfig = { signal: new AbortController().signal };
+        const { abort, execute } = useAxios("/users", { ...shared, immediate: false });
+        void execute(shared);
+        await flush();
+
+        abort();
+
+        expect(api.requests[0].aborted).toBe(true);
+    });
+
     test("a 422 sets error and errorData; execute() resolves undefined and never rejects", async () => {
         const { execute, errorData, error } = useAxios("/users", { immediate: false });
 
@@ -107,7 +132,7 @@ describe("useAxios", () => {
         expect(error.value).toBeUndefined();
     });
 
-    test("a 500 page or a network failure lands in error as axios's own error", async () => {
+    test("a 500 page lands in error as axios's own error", async () => {
         const { execute, errorData, error } = useAxios("/users", { immediate: false });
 
         void execute();
@@ -285,6 +310,37 @@ describe("useAxios", () => {
 
         expect(api.requests.map((r) => r.url)).toEqual(["/a", "/b"]);
         scope.stop();
+    });
+
+    test("data keeps its value when the next request fails", async () => {
+        const { data, error, execute } = useAxios<string>("/x");
+        await flush();
+        api.requests[0].respond(200, "first");
+        await flush();
+
+        void execute();
+        await flush();
+        api.requests[1].respond(500, "down");
+        await flush();
+
+        expect(error.value).toBeDefined();
+        expect(data.value).toBe("first");
+    });
+
+    test("a computed follows a new object in data, but not a change inside it", async () => {
+        const { data } = useAxios<{ name: string }>("/users/1");
+        const initial = computed(() => data.value?.name[0]);
+        expect(initial.value).toBeUndefined();
+
+        await flush();
+        api.requests[0].respond(200, { name: "Ann" });
+        await flush();
+        expect(initial.value).toBe("A");
+
+        data.value!.name = "Bob";
+        expect(initial.value).toBe("A");
+        data.value = { name: "Bob" };
+        expect(initial.value).toBe("B");
     });
 
     test("sends once for several changes in a tick, and not at all when the URL stays the same", async () => {

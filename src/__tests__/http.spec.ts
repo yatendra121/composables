@@ -10,6 +10,7 @@ import { objectToQueryString, readErrorResponse, setAxiosInstance, useAsyncAxios
 const validation = { message: "The email is invalid.", errors: { email: ["The email is invalid."] } };
 const conflict = { message: "Email is taken.", errorCode: "conflict" };
 
+let slowRequests = 0;
 let closedEarly = 0;
 let base = "";
 
@@ -37,10 +38,13 @@ const server = http.createServer((req, res) => {
                 return res.end("<h1>Server Error</h1>");
             case "/slow":
                 // Never answers; counts the connection the client closes.
+                slowRequests++;
                 res.on("close", () => {
                     if (!res.writableEnded) closedEarly++;
                 });
                 return;
+            case "/drop":
+                return req.socket.destroy();
             default:
                 return json(res, 200, { id: 1, name: "Ann" });
         }
@@ -60,6 +64,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => {
+    slowRequests = 0;
     closedEarly = 0;
     setAxiosInstance(axios.create({ baseURL: base }));
 });
@@ -127,9 +132,21 @@ describe("over HTTP", () => {
         expect(error.value?.message).toBe("Request failed with status code 401");
     });
 
+    test.each([
+        ["a lost connection", "/drop", {}, "ECONNRESET"],
+        ["a timeout", "/slow", { timeout: 30 }, "ECONNABORTED"]
+    ])("%s sets error, with no response, and stops loading", async (_name, url, options, code) => {
+        const { errorData, error, isLoading } = useAxios(url, options);
+
+        await until(() => expect(isLoading.value).toBe(false));
+        expect(error.value).toMatchObject({ code });
+        expect(error.value?.response).toBeUndefined();
+        expect(errorData.value).toBeUndefined();
+    });
+
     test("abort() closes the connection", async () => {
         const { abort, isLoading } = useAxios("/slow");
-        await new Promise((resolve) => setTimeout(resolve, 20));
+        await until(() => expect(slowRequests).toBe(1));
 
         abort();
 
