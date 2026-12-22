@@ -15,8 +15,6 @@ jobs:
         steps:
             - name: Checkout
               uses: actions/checkout@v4
-              with:
-                  fetch-depth: 0
 
             - name: Install pnpm
               uses: pnpm/action-setup@v4
@@ -46,7 +44,7 @@ jobs:
               run: pnpm type-check
 
             - name: Test
-              run: pnpm test:unit
+              run: pnpm test
 
             - name: Build
               run: pnpm build
@@ -63,4 +61,3 @@ jobs:
                   pnpm publish --no-git-checks --access public --provenance --tag "$DIST_TAG"
               env:
                   NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-                  NODE_OPTIONS: "--max-old-space-size=6144"

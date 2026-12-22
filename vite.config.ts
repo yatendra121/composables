@@ -4,18 +4,11 @@ import { defineConfig } from "vite";
 import dts from "vite-plugin-dts";
 import pkg from "./package.json" with { type: "json" };
 
-// Every dependency and peer stays an import, subpaths included (`vue/server-renderer`).
-const external = [...Object.keys(pkg.dependencies), ...Object.keys(pkg.peerDependencies)].map(
-    (name) => new RegExp(`^${name.replace("/", "\\/")}(/|$)`)
-);
-
 export default defineConfig({
     plugins: [
         dts({
-            tsconfigPath: "./tsconfig.json",
             include: ["src/**/*.ts"],
             exclude: ["src/**/__tests__/**"],
-            compilerOptions: { noEmit: false, declaration: true },
             bundleTypes: true
         })
     ],
@@ -33,7 +26,8 @@ export default defineConfig({
             // the same module import does, so an app that does both shares one instance.
             formats: ["es"]
         },
-        rolldownOptions: { external }
+        // Every dependency and peer stays an import.
+        rolldownOptions: { external: Object.keys({ ...pkg.dependencies, ...pkg.peerDependencies }) }
     },
     test: {
         environment: "jsdom",

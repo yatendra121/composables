@@ -55,6 +55,12 @@ describe("readErrorResponse", () => {
         expect(() => readErrorResponse("text")).toThrow("text");
     });
 
+    test("throws an error from another client again, even with a 422 response", () => {
+        const error = Object.assign(new Error("ky"), { response: { status: 422, data: { errors: {} } } });
+
+        expect(() => readErrorResponse(error)).toThrow(error);
+    });
+
     test("types the body as a @qnx/response body with an optional errorCode, or as the type passed", () => {
         const caught: unknown = responseError(422, {});
 

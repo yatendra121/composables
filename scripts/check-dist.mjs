@@ -10,7 +10,7 @@ const read = (path) => readFileSync(new URL(path, root), "utf8");
 const { publishConfig } = JSON.parse(read("package.json"));
 
 const { types, default: entry } = publishConfig.exports["."];
-for (const path of [types, entry, publishConfig.main, publishConfig.module, publishConfig.types]) {
+for (const path of [types, entry, publishConfig.main, publishConfig.types]) {
     assert.ok(existsSync(new URL(path, root)), `${path} is missing: run pnpm build`);
 }
 

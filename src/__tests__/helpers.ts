@@ -1,7 +1,7 @@
 import axios, { AxiosError } from "axios";
 import type { AxiosResponse, InternalAxiosRequestConfig } from "axios";
 
-export interface Pending {
+interface Pending {
     url: string;
     config: InternalAxiosRequestConfig;
     aborted: boolean;

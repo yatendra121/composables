@@ -202,6 +202,27 @@ describe("useAxios", () => {
         expect(data.value).toBeUndefined();
     });
 
+    test("abort() sets no error, even when an interceptor replaces axios's cancel error", async () => {
+        api.instance.interceptors.response.use(undefined, () => Promise.reject(new Error("Something went wrong")));
+        const { abort, error, execute } = useAxios("/x", { immediate: false });
+        void execute();
+        await flush();
+
+        abort();
+        await flush();
+
+        expect(error.value).toBeUndefined();
+    });
+
+    test("a request cancelled by an interceptor sets no error and stops loading", async () => {
+        api.instance.interceptors.request.use(() => Promise.reject(new axios.CanceledError()));
+        const { error, execute, isLoading } = useAxios("/x", { immediate: false });
+
+        await expect(execute()).resolves.toBeUndefined();
+        expect(error.value).toBeUndefined();
+        expect(isLoading.value).toBe(false);
+    });
+
     test("abort() after the answer leaves the finished request alone, so a streamed body isn't cut off", async () => {
         const { abort, data, execute } = useAxios<string>("/x", { immediate: false });
         void execute();

@@ -13,9 +13,8 @@
     "scripts": {
         "build": "vite build",
         "test": "vitest run",
-        "test:unit": "vitest",
         "test:dist": "node scripts/check-dist.mjs",
-        "type-check": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json"
+        "type-check": "tsc && tsc -p tsconfig.test.json"
     },
     "files": [
         "dist",
@@ -35,7 +34,6 @@
     },
     "packageManager": "pnpm@10.10.0",
     "main": "./src/index.ts",
-    "module": "./src/index.ts",
     "types": "./src/index.ts",
     "exports": {
         ".": {
@@ -46,7 +44,6 @@
     },
     "publishConfig": {
         "main": "./dist/index.js",
-        "module": "./dist/index.js",
         "types": "./dist/index.d.ts",
         "exports": {
             ".": {

@@ -3,12 +3,10 @@
         "target": "ESNext",
         "module": "ESNext",
         "moduleResolution": "bundler",
-        "lib": ["ESNext", "DOM", "DOM.Iterable"],
         "strict": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,
         "noImplicitReturns": true,
-        "esModuleInterop": true,
         "skipLibCheck": true,
         "noEmit": true,
         // No ambient types: the library runs in browsers, so it can't reach for Node APIs.
