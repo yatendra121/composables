@@ -1,3 +1,15 @@
+## Unreleased
+
+Breaking changes
+
+- useAxios: `error` is set by every failure. A failure with a body in `errorData`, such as a 404 with a `@qnx/response` body, used to leave `error` empty, so a page that only checked `error` showed it as an empty list, or as the previous record. A form that shows both needs `v-if="error && !errorData"` for its general message
+- objectToFormData: `""` and `null` are sent as an empty string instead of being left out, so a field the user cleared reaches the server. `undefined` and empty arrays still aren't sent. This applies to `VqForm` with `form-data` too: a server that rejects an empty optional field, such as `price=`, must now accept it. `objectToQueryString` still leaves empty values out
+- deps: `axios` 1.2.4 or later is required. The types of 1.2.3 made `headers` required in every config
+
+Docs
+
+- The readme covers waiting for a value the URL needs, and that `execute()` resolves with `""` for a success without a body
+
 ## 1.0.0-beta.3 (2026-12-21)
 
 Breaking changes

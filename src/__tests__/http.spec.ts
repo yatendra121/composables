@@ -88,12 +88,12 @@ describe("over HTTP", () => {
         });
     });
 
-    test("a 422 lands in errorData", async () => {
+    test("a 422 sets error, with its status, and errorData", async () => {
         const { errorData, error, isLoading } = useAxios("/422");
 
         await until(() => expect(isLoading.value).toBe(false));
         expect(errorData.value).toEqual(validation);
-        expect(error.value).toBeUndefined();
+        expect((error.value as AxiosError).response?.status).toBe(422);
     });
 
     test("a 409 with a @qnx/response body is readable from useAsyncAxios's rejection", async () => {

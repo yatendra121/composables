@@ -20,15 +20,21 @@ export interface UseAxiosOptions extends UseAxiosConfig {
 export interface UseAxiosReturn<T, E> {
     /** The body of the latest successful response. Replaced, not mutated, by a new one. */
     data: ShallowRef<T | undefined>;
-    /** The body of a 400, a 422 or a `@qnx/response` error (see `readErrorResponse`). */
-    errorData: ShallowRef<E | undefined>;
-    /** Any other failure, such as a 500 page, an empty 422 or a network error. */
+    /**
+     * The failed request's error, whatever the reason: axios's own, with the `response` and its
+     * status. Cleared when the next request is sent. An abort isn't a failure.
+     */
     error: ShallowRef<Error | undefined>;
+    /**
+     * Set with `error` when there is a body to show the user, such as a 422's field errors: the
+     * body of a 400, a 422 or a `@qnx/response` error (see `readErrorResponse`).
+     */
+    errorData: ShallowRef<E | undefined>;
     /** True while a request is in flight. */
     isLoading: Readonly<Ref<boolean>>;
     /**
      * Sends the request, with `config` merged over the options, and resolves with the body,
-     * or `undefined` if it failed or was aborted. Never rejects. A request still in flight
+     * or `undefined` if it failed or was aborted (an empty body is `""`). Never rejects. A request still in flight
      * is aborted first.
      */
     execute: (config?: UseAxiosConfig) => Promise<T | undefined>;
@@ -95,10 +101,11 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
             return response.data;
         } catch (e: unknown) {
             if (controller !== current || axios.isCancel(e)) return undefined;
+            error.value = e instanceof Error ? e : new Error(String(e), { cause: e });
             try {
                 errorData.value = readErrorResponse<E>(e).data;
             } catch {
-                error.value = e instanceof Error ? e : new Error(String(e), { cause: e });
+                // No body to read, such as a 500 page or a network failure; `error` says so.
             }
             return undefined;
         } finally {
@@ -128,5 +135,5 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
         if (immediate && typeof url !== "string") watch(watchedUrl, () => void execute());
     }
 
-    return { data, errorData, error, isLoading, execute, abort };
+    return { data, error, errorData, isLoading, execute, abort };
 }

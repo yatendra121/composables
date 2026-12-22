@@ -39,8 +39,20 @@ describe("objectToFormData", () => {
         expect(fd.get("attachments[0]")).toBeInstanceOf(Blob);
     });
 
-    test("a cleared field isn't sent", () => {
-        expect(entries(objectToFormData({ id: 1, bio: "", photo: null }))).toEqual([["id", "1"]]);
+    test("a cleared field is sent as an empty string, nested ones too", () => {
+        const fd = objectToFormData({ id: 1, bio: "", categoryId: null, address: { city: "", pin: null } });
+
+        expect(entries(fd)).toEqual([
+            ["id", "1"],
+            ["bio", ""],
+            ["categoryId", ""],
+            ["address[city]", ""],
+            ["address[pin]", ""]
+        ]);
+    });
+
+    test("undefined and an empty array aren't sent", () => {
+        expect(entries(objectToFormData({ id: 1, missing: undefined, tags: [] }))).toEqual([["id", "1"]]);
     });
 
     test("only copies own enumerable properties", () => {
@@ -77,7 +89,7 @@ describe("objectToQueryString", () => {
 });
 
 describe("both helpers", () => {
-    // One input with every kind of value, so the two can't disagree on what is sent.
+    // One input with every kind of value, so the two disagree only on empty ones.
     const input = {
         name: "Jo",
         zero: 0,
@@ -99,20 +111,23 @@ describe("both helpers", () => {
         ["zero", "0"],
         ["off", "false"],
         ["big", "10"],
+        ["empty", ""],
+        ["none", ""],
         ["at", "2024-01-15T10:00:00.000Z"],
-        ["address[city]", "Pune"]
+        ["address[city]", "Pune"],
+        ["address[pin]", ""]
     ];
 
-    test("objectToFormData sends 0, false and dates; leaves out empty, null, NaN, functions", () => {
+    test("objectToFormData sends 0, false, dates and empty values; leaves out undefined, NaN, functions", () => {
         expect(entries(objectToFormData(input))).toEqual(expected);
     });
 
-    test("objectToQueryString sends exactly the same pairs", () => {
+    test("objectToQueryString sends the same pairs without the empty ones", () => {
         const pairs = objectToQueryString(input)
             .split("&")
             .map((pair) => pair.split("=").map(decodeURIComponent));
 
-        expect(pairs).toEqual(expected);
+        expect(pairs).toEqual(expected.filter(([, value]) => value !== ""));
     });
 
     test("read a reactive() form like a plain object", () => {

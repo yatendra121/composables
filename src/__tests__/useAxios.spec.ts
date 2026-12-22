@@ -57,7 +57,7 @@ describe("useAxios", () => {
         expect(JSON.parse(api.requests[0].config.data as string)).toEqual({ name: "Ann" });
     });
 
-    test("a 422 lands in errorData; execute() resolves undefined and never rejects", async () => {
+    test("a 422 sets error and errorData; execute() resolves undefined and never rejects", async () => {
         const { execute, errorData, error } = useAxios("/users", { immediate: false });
 
         const result = execute();
@@ -66,6 +66,30 @@ describe("useAxios", () => {
 
         await expect(result).resolves.toBeUndefined();
         expect(errorData.value).toEqual({ errors: { name: ["required"] } });
+        expect(axios.isAxiosError(error.value) && error.value.response?.status).toBe(422);
+    });
+
+    test("the next request clears error and errorData", async () => {
+        const { execute, errorData, error } = useAxios("/users", { immediate: false });
+        void execute();
+        await flush();
+        api.requests[0].respond(422, { errors: { name: ["required"] } });
+        await flush();
+
+        void execute();
+
+        expect(error.value).toBeUndefined();
+        expect(errorData.value).toBeUndefined();
+    });
+
+    test("an empty successful body resolves as is, so it isn't taken for a failure", async () => {
+        const { execute, error } = useAxios("/users/1", { method: "DELETE", immediate: false });
+
+        const result = execute();
+        await flush();
+        api.requests[0].respond(204, "");
+
+        await expect(result).resolves.toBe("");
         expect(error.value).toBeUndefined();
     });
 
@@ -326,6 +350,44 @@ describe("useAxios in components", () => {
         await settle();
 
         expect(root.textContent).toBe("Ann");
+        app.unmount();
+    });
+
+    test.each([403, 404, 500])("v-if=\"error\" catches a %i with a @qnx/response body", async (status) => {
+        const Users = defineComponent(() => {
+            const { data, error, isLoading } = useAxios<string[]>("/users");
+            return () => {
+                if (isLoading.value) return h("p", "Loading");
+                if (error.value) return h("p", "Couldn't load the users.");
+                return h("ul", data.value?.map((name) => h("li", name)));
+            };
+        });
+        const app = mount(Users);
+        await flush();
+        api.requests[0].respond(status, { error: "No", errorCode: "some_code" });
+        await settle();
+
+        expect(root.textContent).toBe("Couldn't load the users.");
+        app.unmount();
+    });
+
+    test("with immediate: false and a watch, waits for the value the URL needs", async () => {
+        const user = ref<{ id: number }>();
+        const Orders = defineComponent(() => {
+            const { data, error, execute } = useAxios<string>(() => `/users/${user.value!.id}/orders`, {
+                immediate: false
+            });
+            watch(user, (value) => value && void execute(), { immediate: true });
+            return () => h("p", error.value ? "Failed" : (data.value ?? "Waiting"));
+        });
+        const app = mount(Orders);
+        await settle();
+        expect(root.textContent).toBe("Waiting");
+        expect(api.requests).toHaveLength(0);
+
+        user.value = { id: 5 };
+        await settle();
+        expect(api.requests.map(({ url }) => url)).toEqual(["/users/5/orders"]);
         app.unmount();
     });
 
