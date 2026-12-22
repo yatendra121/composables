@@ -202,6 +202,19 @@ describe("useAxios", () => {
         expect(data.value).toBeUndefined();
     });
 
+    test("abort() after the answer leaves the finished request alone, so a streamed body isn't cut off", async () => {
+        const { abort, data, execute } = useAxios<string>("/x", { immediate: false });
+        void execute();
+        await flush();
+        api.requests[0].respond(200, "body");
+        await flush();
+
+        abort();
+
+        expect(api.requests[0].aborted).toBe(false);
+        expect(data.value).toBe("body");
+    });
+
     test("data keeps its value while the next request loads", async () => {
         const { execute, data } = useAxios<string>("/x");
         await flush();

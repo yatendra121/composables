@@ -8,24 +8,19 @@
  * - `null` is an empty string
  * - anything else (`undefined`, functions) is left out
  */
-const walk = (obj: object, prefix: string, visit: (key: string, value: string | Blob) => void): void => {
+const walk = (obj: object, visit: (key: string, value: string | Blob) => void, prefix = ""): void => {
     for (const [property, value] of Object.entries(obj)) {
         const key = prefix ? `${prefix}[${property}]` : property;
 
         if (value instanceof Date) {
             if (!Number.isNaN(value.getTime())) visit(key, value.toISOString());
-        } else if (typeof Blob !== "undefined" && value instanceof Blob) {
+        } else if (value instanceof Blob) {
             visit(key, value);
-        } else if (typeof value === "object" && value !== null) {
-            walk(value, key, visit);
         } else if (value === null) {
             visit(key, "");
-        } else if (
-            typeof value === "boolean" ||
-            typeof value === "bigint" ||
-            (typeof value === "number" && !Number.isNaN(value)) ||
-            typeof value === "string"
-        ) {
+        } else if (typeof value === "object") {
+            walk(value, visit, key);
+        } else if (["string", "number", "bigint", "boolean"].includes(typeof value) && !Number.isNaN(value)) {
             visit(key, String(value));
         }
     }
@@ -44,7 +39,7 @@ const walk = (obj: object, prefix: string, visit: (key: string, value: string | 
  */
 export const objectToFormData = (obj: object): FormData => {
     const formData = new FormData();
-    walk(obj, "", (key, value) => formData.append(key, value));
+    walk(obj, (key, value) => formData.append(key, value));
     return formData;
 };
 
@@ -60,7 +55,7 @@ export const objectToFormData = (obj: object): FormData => {
  */
 export const objectToQueryString = (obj: object): string => {
     const pairs: string[] = [];
-    walk(obj, "", (key, value) => {
+    walk(obj, (key, value) => {
         if (typeof value !== "string" || value === "") return;
         pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(value)}`);
     });

@@ -72,20 +72,19 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
     const error = shallowRef<Error>();
     const isLoading = ref(false);
 
-    // The controller of the request in flight; only that request may write the refs.
+    // The controller of the request in flight, if any. An aborted request never writes the refs.
     let controller: AbortController | undefined;
 
     const abort = () => {
         controller?.abort();
-        controller = undefined;
         isLoading.value = false;
     };
 
     const execute = async (overrides: UseAxiosConfig = {}): Promise<T | undefined> => {
         // Not abort(), which would turn isLoading off and on again between the two requests.
         controller?.abort();
-        const current = new AbortController();
-        controller = current;
+        controller = new AbortController();
+        const { signal } = controller;
         isLoading.value = true;
         errorData.value = undefined;
         error.value = undefined;
@@ -94,13 +93,13 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
             const response = await getAxiosInstance()<T>(toValue(url), {
                 ...config,
                 ...overrides,
-                signal: current.signal
+                signal
             });
-            if (controller !== current) return undefined;
+            if (signal.aborted) return undefined;
             data.value = response.data;
             return response.data;
         } catch (e: unknown) {
-            if (controller !== current || axios.isCancel(e)) return undefined;
+            if (signal.aborted || axios.isCancel(e)) return undefined;
             error.value = e instanceof Error ? e : new Error(String(e), { cause: e });
             try {
                 errorData.value = readErrorResponse<E>(e).data;
@@ -109,7 +108,7 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
             }
             return undefined;
         } finally {
-            if (controller === current) {
+            if (!signal.aborted) {
                 controller = undefined;
                 isLoading.value = false;
             }
