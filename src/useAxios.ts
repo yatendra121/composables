@@ -24,7 +24,8 @@ export interface UseAxiosReturn<T = unknown, E = ApiResponseValue> {
     /**
      * The failed request's error, whatever the reason. If the server answered, it has the
      * `response`, as in `error.value?.response?.status === 404`. Cleared when the next request
-     * is sent. An abort isn't a failure.
+     * is sent. An abort isn't a failure. It can hold the request's token and body, so don't log
+     * it whole.
      */
     error: ShallowRef<(Error & { response?: AxiosResponse<unknown> }) | undefined>;
     /**
@@ -103,7 +104,9 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
             return response.data;
         } catch (e) {
             if (signal.aborted || axios.isCancel(e)) return undefined;
-            error.value = e instanceof Error ? e : new Error(String(e), { cause: e });
+            // An interceptor can reject with anything. String(e) could throw, and execute() never rejects.
+            error.value =
+                e instanceof Error ? e : new Error(typeof e === "string" ? e : "Request failed", { cause: e });
             try {
                 errorData.value = readErrorResponse<E>(e).data;
             } catch {

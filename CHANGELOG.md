@@ -6,6 +6,10 @@ Breaking changes
 - objectToFormData: `""` and `null` are sent as an empty string instead of being left out, so a field the user cleared reaches the server. `undefined` and empty arrays still aren't sent. This applies to `VqForm` with `form-data` too: a server that rejects an empty optional field, such as `price=`, must now accept it. `objectToQueryString` still leaves empty values out
 - deps: `axios` 1.2.4 or later is required. The types of 1.2.3 made `headers` required in every config
 
+Bugs
+
+- useAxios: `execute()` no longer rejects when an interceptor rejects with an object that can't be turned into a string. When an interceptor rejects with something other than an `Error` or a string, `error.value.message` is `Request failed` instead of `[object Object]`; the original is in `error.value.cause`
+
 Types
 
 - useAxios: `error` is typed with an optional `response`, so `error.value?.response?.status` works without `axios.isAxiosError()`

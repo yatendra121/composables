@@ -169,6 +169,24 @@ describe("useAxios", () => {
         expect(error.value?.cause).toBe("offline");
     });
 
+    test.each([
+        ["a plain object", { status: 500 }],
+        ["an object that can't be a string", Object.create(null)],
+        ["nothing", undefined]
+    ])("execute() doesn't reject when an interceptor rejects with %s", async (_name, reason) => {
+        api.instance.interceptors.response.use(undefined, () => Promise.reject(reason));
+        const { execute, error, isLoading } = useAxios("/users", { immediate: false });
+
+        const result = execute();
+        await flush();
+        api.requests[0].respond(500, "down");
+
+        await expect(result).resolves.toBeUndefined();
+        expect(error.value?.message).toBe("Request failed");
+        expect(error.value?.cause).toBe(reason);
+        expect(isLoading.value).toBe(false);
+    });
+
     test("a URL getter that throws lands in error instead of throwing", async () => {
         const user = ref<{ id: number }>();
         const { error, isLoading } = useAxios(() => `/users/${user.value!.id}`);

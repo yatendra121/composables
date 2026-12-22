@@ -33,7 +33,7 @@ This loads the user, loads again when `props.id` changes, and cancels the reques
 npm install @qnx/composables@next axios vue
 ```
 
-1.0 is in beta: without `@next` you get 0.8, which this readme doesn't describe. You need Vue 3.3 or later and axios 1.2.4 or later.
+1.0 is in beta: without `@next` you get 0.8, which this readme doesn't describe. You need Vue 3.3 or later and axios 1.2.4 or later. Keep axios up to date: older versions have known security issues.
 
 ## ⚡ Quick start
 
@@ -320,6 +320,8 @@ Sets the axios instance used by every request sent after it. Without it, request
 - **Destructure the result.** In a template, `users.isLoading` from `const users = useAxios(…)` is a ref, not its value, so `v-if` is always true.
 - **`data` is a shallow ref.** To change it, assign a new object: `data.value = { ...data.value, name }`.
 - **An empty success isn't a failure.** A 204 resolves with `""`, so compare the result of `execute()` with `undefined`.
+- **Encode text in a URL path,** such as an id from the route: `` `/users/${encodeURIComponent(id)}` ``. Otherwise `../admin` requests a different endpoint, with the user's token.
+- **Don't log or send `error` whole.** It's axios's error, and can hold the request's token and body, such as a password. Use `error.value.message` and `error.value.response?.status`.
 - **Leaving the page cancels a save.** If it must finish, send it with `useAsyncAxios`.
 - **Call `useAxios` before any `await`** in a function. After one, the request isn't cancelled on unmount or sent again. A top-level `await` in `<script setup>` is fine.
 - **In `<KeepAlive>`, build the URL from props,** not `useRoute()`. A hidden page still sees the route change, and would request `/users/undefined`.
