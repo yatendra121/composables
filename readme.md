@@ -1,18 +1,28 @@
 # @qnx/composables
 
-Small Vue composables for calling an API with axios, plus helpers that turn a form into `FormData` or a query string. Requests keep their state in refs, are aborted when their component unmounts, and read [`@qnx/response`](https://github.com/yatendra121/qnx) error bodies for you.
+Call your API from Vue 3 with axios, without writing the loading, error and cancel code each time.
+
+```ts
+const { data, error, isLoading } = useAxios<User>(() => `/users/${props.id}`)
+```
+
+This loads the user, loads again when `props.id` changes, and cancels the request when the component unmounts.
+
+| | |
+| --- | --- |
+| [`useAxios`](#useaxios) | Sends a request and keeps its data, error and loading state in refs |
+| [`useAsyncAxios`](#useasyncaxios) | Sends a request and resolves with the body, for stores and other code outside components |
+| [`readErrorResponse`](#readerrorresponse) | Reads the error body of a failed request, such as field errors |
+| [`objectToFormData`, `objectToQueryString`](#objecttoformdata-objecttoquerystring) | Turn a form into an upload, or filters into a query string |
+| [`setAxiosInstance`](#setaxiosinstance) | Sets the axios instance they all use |
 
 ## 📑 Table of Contents
 
 - [Installation](#-installation)
 - [Quick start](#-quick-start)
+- [Guide](#-guide)
 - [API](#-api)
-  - [setAxiosInstance](#setaxiosinstance)
-  - [useAxios](#useaxios)
-  - [useAsyncAxios](#useasyncaxios)
-  - [readErrorResponse](#readerrorresponse)
-  - [objectToFormData, objectToQueryString](#objecttoformdata-objecttoquerystring)
-  - [Response classes](#response-classes)
+- [Good to know](#-good-to-know)
 - [Upgrading from 0.8](#%EF%B8%8F-upgrading-from-08)
 - [Contributing](#-contributing)
 - [License](#-license)
@@ -23,158 +33,229 @@ Small Vue composables for calling an API with axios, plus helpers that turn a fo
 npm install @qnx/composables@next axios vue
 ```
 
-1.0 is in beta, under the `next` tag. Without `@next` you get 0.8, which this readme doesn't describe.
-
-`axios` (1.2.4 or later) and `vue` (3.3 or later) are peer dependencies. Everything is imported from `@qnx/composables`.
-
-The package ships ES modules only; `require()` loads them on Node 20.19 or later.
+1.0 is in beta: without `@next` you get 0.8, which this readme doesn't describe. You need Vue 3.3 or later and axios 1.2.4 or later.
 
 ## ⚡ Quick start
 
-Give the composables your axios instance once, at startup. What happens on a 401, such as sending the user to the login page, is up to your app: add a response interceptor.
+Pass your axios instance once, at startup:
 
 ```ts
 // main.ts
 import axios from 'axios'
 import { setAxiosInstance } from '@qnx/composables'
-import router from './router'
 
-const api = axios.create({ baseURL: '/api' })
-
-api.interceptors.response.use(undefined, (error) => {
-  if (axios.isAxiosError(error) && error.response?.status === 401) void router.push('/login')
-  return Promise.reject(error)
-})
-
-setAxiosInstance(api)
+setAxiosInstance(axios.create({ baseURL: '/api' }))
 ```
 
-Then fetch in any component:
+Then load data in any component:
 
 ```vue
 <script setup lang="ts">
 import { useAxios } from '@qnx/composables'
 
-const { data: users, isLoading, error } = useAxios<User[]>('/users')
+interface User { id: number; name: string }
+
+const { data: users, error, isLoading, execute } = useAxios<User[]>('/users')
 </script>
 
 <template>
   <p v-if="isLoading">Loading…</p>
-  <p v-else-if="error">Couldn't load the users.</p>
+  <p v-else-if="error">Couldn't load the users. <button @click="execute()">Try again</button></p>
   <ul v-else>
     <li v-for="user in users" :key="user.id">{{ user.name }}</li>
   </ul>
 </template>
 ```
 
-## 🔌 API
+## 📖 Guide
 
-| To | Use | A failure |
-| --- | --- | --- |
-| Show data, or a form's loading and error state, in a component | [`useAxios`](#useaxios) | Sets `error`, and `errorData` when there is a body to show |
-| Await a result in a store, a router guard or a handler | [`useAsyncAxios`](#useasyncaxios) | Rejects; read it with [`readErrorResponse`](#readerrorresponse) |
+### Load a record
 
-### setAxiosInstance
+Pass the URL as a function, and the request is sent again whenever the URL changes:
 
-```ts
-setAxiosInstance(instance: AxiosInstance): void
+```vue
+<script setup lang="ts">
+import { useAxios } from '@qnx/composables'
+
+interface User { id: number; name: string }
+
+const props = defineProps<{ id: number }>()
+const { data: user, error } = useAxios<User>(() => `/users/${props.id}`)
+</script>
+
+<template>
+  <p v-if="error?.response?.status === 404">This user doesn't exist.</p>
+  <p v-else-if="error">Couldn't load the user.</p>
+  <h1 v-else>{{ user?.name }}</h1>
+</template>
 ```
 
-Sets the axios instance every composable sends through, with your `baseURL`, headers and interceptors. Until you call it, they use axios itself. Requests read it when they are sent, so a later call applies to the next request.
+Check `error` before showing `data`: after a failure, `data` still holds the previous record.
 
-### useAxios
+### Filter a list
 
-```ts
-useAxios<T = unknown, E = ApiResponseValue>(
-  url: MaybeRefOrGetter<string>,
-  options?: UseAxiosOptions // axios's request config without url and signal, plus { immediate?: boolean }
-): {
-  data: ShallowRef<T | undefined>
-  error: ShallowRef<(Error & { response?: AxiosResponse<unknown> }) | undefined>
-  errorData: ShallowRef<E | undefined>
-  isLoading: Readonly<Ref<boolean>>
-  execute: (config?: UseAxiosConfig) => Promise<T | undefined>
-  abort: () => void
-}
+Put the filters in the URL. Changing an object passed as `params` doesn't send the request again.
+
+```vue
+<script setup lang="ts">
+import { reactive } from 'vue'
+import { objectToQueryString, useAxios } from '@qnx/composables'
+
+interface User { id: number; name: string }
+
+const filters = reactive({ search: '', page: 1 })
+const { data: users, isLoading } = useAxios<User[]>(() => `/users?${objectToQueryString(filters)}`)
+</script>
+
+<template>
+  <input v-model="filters.search" placeholder="Search">
+  <p v-if="isLoading && !users">Loading…</p>
+  <ul>
+    <li v-for="user in users" :key="user.id">{{ user.name }}</li>
+  </ul>
+</template>
 ```
 
-Sends a request and keeps its state in refs.
+The old list stays on screen while the new one loads. If the user types quickly, only the last answer is shown.
 
-| Returns | |
-| --- | --- |
-| `data` | The body of the latest successful response. It keeps its value while the next request loads. |
-| `error` | Set by every failure. If the server answered, `error.value.response` has the `status`: `v-if="error?.response?.status === 404"`. |
-| `errorData` | Set along with `error` when the failure has a body the user can act on: a 400 or 422 with a body, or a `@qnx/response` error at any status (see [`readErrorResponse`](#readerrorresponse)). |
-| `isLoading` | `true` while a request is in flight. |
-| `execute(config?)` | Sends the request, with `config` merged over the options: a `params` or `headers` here replaces the one in the options, it isn't combined with it. Resolves with the body, or `undefined` if it failed or was aborted; it never rejects. A success without a body, such as a 204, resolves with `""`, so compare with `undefined`. |
-| `abort()` | Aborts the request in flight. |
+### Save a form
 
-- By default the request is sent right away. When the URL is a ref or a getter, it is sent again whenever the URL changes. With `immediate: false`, nothing is sent until you call `execute()`: use it for a save, or the `POST` is sent when the component is set up.
-- Destructure the result, as in these examples. Vue doesn't unwrap refs inside a plain object in a template, so in `const users = useAxios(…)`, `v-if="users.isLoading"` is always true.
-- In a template, write `@click="execute()"` with the parentheses. Without them, the click event is passed as the config.
-- A URL getter that throws sets `error` and sends nothing; the request is sent once the getter returns a URL. To wait for a value without showing an error, see [Waiting for a value](#waiting-for-a-value).
-- `error` and `errorData` are cleared when the next request is sent. `data` isn't, so check `error` before showing it: after a failure it still holds the previous record.
-- Only the latest request writes the refs: a new request aborts the one in flight.
-- In a component, a request still in flight is aborted when the component unmounts. Call `useAxios` before any `await` in a function; after one, Vue no longer knows the component, so the request isn't aborted or sent again. A top-level `await` in `<script setup>` is fine.
-- Inside `<KeepAlive>`, a hidden page's watchers keep running, so a URL that reads `useRoute()` is requested again when the user goes elsewhere, as `/users/undefined`. Use a prop instead, such as `props.id` with the route's `props: true`.
+Use `immediate: false` so that nothing is sent until you call `execute()`:
 
-```ts
-// Loads now, and again whenever props.id changes
-const { data: user, isLoading } = useAxios<User>(() => `/users/${props.id}`)
+```vue
+<script setup lang="ts">
+import { reactive } from 'vue'
+import { useAxios } from '@qnx/composables'
 
-// Sent on submit; a 422's field errors land in errorData
+interface User { id: number; name: string }
+
+const emit = defineEmits<{ saved: [user: User] }>()
 const form = reactive({ name: '', email: '' })
-const { execute, errorData, isLoading: saving } = useAxios<User>('/users', {
+
+const { execute, error, errorData, isLoading } = useAxios<User>('/users', {
   method: 'POST',
   immediate: false
 })
+
 const save = async () => {
   const user = await execute({ data: form })
-  if (user !== undefined) router.push(`/users/${user.id}`)
+  if (user !== undefined) emit('saved', user)
+}
+</script>
+
+<template>
+  <form @submit.prevent="save">
+    <input v-model="form.name">
+    <input v-model="form.email">
+    <p v-if="errorData?.errors?.email">{{ errorData.errors.email[0] }}</p>
+    <p v-if="error && !errorData?.errors">{{ errorData?.error ?? "Couldn't save. Try again." }}</p>
+    <button :disabled="isLoading">Save</button>
+  </form>
+</template>
+```
+
+- `execute()` never rejects. It resolves with `undefined` when the request failed.
+- `errorData` is the error body: `errors` has the field errors, and `error` a message, as [`@qnx/response`](https://github.com/yatendra121/qnx) sends them. Your API sends something else? See [TypeScript](#typescript).
+- Disable the button while saving, or a second click can save twice.
+- If the form is a `ref`, pass `form.value`.
+
+To upload files, convert the form: `execute({ data: objectToFormData(form) })`.
+
+### Send a request from a store
+
+`useAsyncAxios` works anywhere, and rejects when the request fails:
+
+```ts
+import { ref } from 'vue'
+import { readErrorResponse, useAsyncAxios } from '@qnx/composables'
+
+interface User { id: number; name: string }
+
+export const currentUser = ref<User>()
+export const loginError = ref<string>()
+
+export async function login(email: string, password: string) {
+  loginError.value = undefined
+  try {
+    currentUser.value = await useAsyncAxios<User>('/login', { method: 'POST', data: { email, password } })
+  } catch (e) {
+    // Throws again if there is no error body to read, such as a lost connection
+    loginError.value = readErrorResponse(e).data.error ?? "Couldn't sign in."
+  }
 }
 ```
 
-If the form is a `ref`, send its value: `execute({ data: form.value })`. axios can't turn a `ref` into JSON, so nothing would be sent and `error` would be set.
+### Wait for a value
 
-A form shows the field errors from `errorData.errors`, and a general message for any other failure. That includes a 403 or 409, whose body has a message in `errorData.error` but no field errors:
-
-```vue
-<p v-if="errorData?.errors?.email">{{ errorData.errors.email[0] }}</p>
-<p v-if="error && !errorData?.errors">{{ errorData?.error ?? "Couldn't save. Try again." }}</p>
-```
-
-`data` is a shallow ref: assign a new object to change it (`data.value = { ...data.value, name }`).
-
-**Filtered lists.** Only the URL is watched, so changing an object passed as `params` doesn't send the request again. Put the filters in the URL:
+When the URL needs something that loads later, send the request once it's there:
 
 ```ts
-const filters = reactive({ search: '', page: 1 })
-const { data: users, isLoading } = useAxios<User[]>(() => `/users?${objectToQueryString(filters)}`)
-```
-
-`users` keeps the old list while the new one loads. Show the loading text with `v-if="isLoading && !users"`, so the list doesn't disappear each time a filter changes.
-
-<a id="waiting-for-a-value"></a>**Waiting for a value.** When the URL needs something that loads later, such as the signed-in user, send the request once it's there. `` `/users/${user.value?.id}` `` would request `/users/undefined`, and an empty URL requests the `baseURL`:
-
-```ts
-const { data: orders, execute } = useAxios<Order[]>(() => `/users/${user.value!.id}/orders`, { immediate: false })
+const { data: orders, execute } = useAxios<Order[]>(() => `/users/${user.value?.id}/orders`, { immediate: false })
 watch(user, (value) => value && void execute(), { immediate: true })
 ```
 
-**Saving.** Disable the button while a save is in flight: a second click aborts the first request, but the server may already have handled it, so the record can be saved twice. Leaving the page aborts the save too. When a save must finish, send it with [`useAsyncAxios`](#useasyncaxios), which isn't aborted.
+### Show a global loader
 
-```vue
-<button :disabled="saving" @click="save">Save</button>
-```
-
-<a id="a-global-loader"></a>**A global loader.** To show an app-wide loader, copy `isLoading` to your store, and turn it off when the component unmounts: Vue stops the watcher before the request is aborted.
+Copy `isLoading` to your store, and turn the loader off when the component unmounts:
 
 ```ts
 watch(isLoading, (value) => (store.loading = value), { immediate: true })
 onScopeDispose(() => (store.loading = false))
 ```
 
-**Server rendering.** `useAxios` sends on the server too, but the server doesn't wait for the answer. Fetch there with `useAsyncAxios` in `onServerPrefetch`, or only in the browser with `immediate: false` and `execute()` in `onMounted`. The instance given to `setAxiosInstance` is shared by every visitor the server renders for, so don't put one user's token or cookies in its defaults.
+### Send users to the login page
+
+Handle a 401 for every request with an axios interceptor:
+
+```ts
+api.interceptors.response.use(undefined, (error) => {
+  if (axios.isAxiosError(error) && error.response?.status === 401) void router.push('/login')
+  return Promise.reject(error)
+})
+```
+
+### TypeScript
+
+Pass the type of the body. Without one, `data` is `unknown`.
+
+```ts
+// The body is the user
+useAxios<User>('/users/1').data.value?.name
+
+// The body is what @qnx/response sends: { data: user, message: '…' }
+useAxios<ApiSuccessResponseValue<User>>('/users/1').data.value?.data?.name
+
+// The API's error bodies have another shape
+useAxios<User, { detail: string }>('/users/1').errorData.value?.detail
+
+// Your own composable
+const useUser = (id: MaybeRefOrGetter<number>) => useAxios<User>(() => `/users/${toValue(id)}`)
+```
+
+The types `UseAxiosOptions`, `UseAxiosConfig` (what `execute()` takes), `UseAxiosReturn` and `ErrorResponse` are exported too.
+
+## 🔌 API
+
+### useAxios
+
+```ts
+useAxios<T = unknown, E = ApiResponseValue>(url: MaybeRefOrGetter<string>, options?: UseAxiosOptions): UseAxiosReturn<T, E>
+```
+
+| Parameter | |
+| --- | --- |
+| `url` | A string, or a ref or function that returns one. When it changes, the request is sent again |
+| `options` | axios's [request config](https://axios-http.com/docs/req_config), without `url` and `signal`, plus `immediate` |
+| `options.immediate` | `true` by default. With `false`, nothing is sent until you call `execute()` |
+
+| Returns | |
+| --- | --- |
+| `data` | A ref with the body of the last successful response |
+| `error` | A ref with the error, set by every failure. `error.value.response` is there if the server answered |
+| `errorData` | A ref with the error body, when there is one [`readErrorResponse`](#readerrorresponse) can read |
+| `isLoading` | A read-only ref, `true` while a request is in flight |
+| `execute(config?)` | Sends the request. `config` replaces options of the same name for this request. Resolves with the body, or `undefined` if the request failed or was cancelled |
+| `abort()` | Cancels the request in flight |
 
 ### useAsyncAxios
 
@@ -182,19 +263,7 @@ onScopeDispose(() => (store.loading = false))
 useAsyncAxios<T = unknown>(url: string, config?: AxiosRequestConfig): Promise<T>
 ```
 
-Sends a request and resolves with the response body, for code that awaits a result, such as a submit handler or a store action. Rejects with axios's error. To cancel it, pass an `AbortController`'s `signal`.
-
-```ts
-import { readErrorResponse, useAsyncAxios } from '@qnx/composables'
-
-try {
-  const user = await useAsyncAxios<User>('/users', { method: 'POST', data: form })
-} catch (e) {
-  const { data } = readErrorResponse(e) // throws again if there is no body to show, as for a lost connection
-  if (data.errors) fieldErrors.value = data.errors
-  else message.value = data.error // such as a 403 or 409
-}
-```
+Resolves with the body, or rejects with axios's error. It isn't cancelled when a component unmounts; to cancel it, pass an `AbortController`'s `signal`.
 
 ### readErrorResponse
 
@@ -202,69 +271,62 @@ try {
 readErrorResponse<T = ApiResponseValue>(error: unknown): { status: number; statusText: string; data: T }
 ```
 
-Reads the status and body of a failed request the user can act on, and throws anything else again as is:
+Returns the error body of a failed request if it's one you can show to the user. Otherwise it throws the error again.
 
-| Failure | Result |
+| Failure | |
 | --- | --- |
-| 400 or 422 with a body | Returns the body, whatever its shape |
-| 400 or 422 with an empty body | Throws the error again |
-| Any other status with a `@qnx/response` error body (one with a string `errorCode`), such as 401, 403, 404 or 409 | Returns the body |
-| Any other status, a network failure, or anything that isn't an axios error | Throws the error again |
-
-So a 500 page or a lost connection isn't mistaken for a validation error. `data` is typed as a `@qnx/response` body with every field optional, `errorCode` included, as a 400 or 422 from something else may not have one. Pass a type argument for an API whose error body has another shape: `readErrorResponse<{ detail: string }>(e)`.
+| A 400 or 422 with a body | Returned |
+| Any status with a [`@qnx/response`](https://github.com/yatendra121/qnx) error body (it has an `errorCode`) | Returned |
+| Anything else, such as a 500 page or a lost connection | Thrown again |
 
 ### objectToFormData, objectToQueryString
 
 ```ts
 objectToFormData(obj: object): FormData
-objectToQueryString(obj: object): string // without a leading "?"
+objectToQueryString(obj: object): string
 ```
-
-Turn an object, such as a form's values or a list's filters, into `FormData` (for a file upload) or a URL-encoded query string. They treat empty values differently:
-
-| Value | `objectToFormData` | `objectToQueryString` |
-| --- | --- | --- |
-| `""`, `null` | Sent as an empty string, so the server sees that the user cleared the field | Left out, so an unset filter isn't in the URL |
-
-In both:
-
-- nested objects and arrays use bracketed keys: `address[city]`, `tags[0]`
-- `0` and `false` are sent; `undefined`, `NaN`, an invalid `Date` and functions are left out
-- a `Date` is sent as its ISO string
-- a `File` or `Blob` goes into `FormData` as is; a query string leaves it out
-- pass a plain or `reactive()` object; for a `ref`, pass its `.value`, as in `objectToFormData(form.value)`. A `ref` itself, or one inside the object, isn't unwrapped, and a `Map` or `Set` is left out
-
-`FormData` has no `null` and no empty array. A file field that is `null` is sent as an empty string too: set it to `undefined` to leave it out. An empty array isn't sent, so when the user can remove every item, tell the server yourself: `if (!form.tags.length) formData.append('tags', '')`.
 
 ```ts
 objectToFormData({ name: 'Ann', avatar: file, tags: ['a'] })
 // name=Ann, avatar=<file>, tags[0]=a
 
 objectToQueryString({ search: 'jo', filter: { status: 0 } })
-// "search=jo&filter%5Bstatus%5D=0", that is search=jo&filter[status]=0
+// search=jo&filter[status]=0, URL-encoded and without a leading "?"
 ```
+
+| Value | `objectToFormData` | `objectToQueryString` |
+| --- | --- | --- |
+| `""` and `null` | Sent empty, so the user can clear a field | Left out |
+| `File`, `Blob` | Sent | Left out |
+| `Date` | Sent as an ISO string | Sent as an ISO string |
+| `undefined`, `NaN`, functions, empty arrays | Left out | Left out |
+
+Pass a plain or `reactive()` object. For a `ref`, pass its `.value`.
+
+### setAxiosInstance
+
+```ts
+setAxiosInstance(instance: AxiosInstance): void
+```
+
+Sets the axios instance used by every request sent after it. Without it, requests go through axios itself.
 
 ### Response classes
 
-[`@qnx/client`](https://github.com/yatendra121/qnx/tree/main/packages/client)'s `ApiResponse`, `ApiSuccessResponse`, `ApiErrorResponse` and `isApiErrorResponse`, and its body types (`ApiResponseValue`, `ApiSuccessResponseValue`, `ApiErrorResponseValue`, `ApiResponseErrors`, `ApiErrorCode`), are re-exported, so you install one package:
+`ApiResponse`, `ApiSuccessResponse`, `ApiErrorResponse`, `isApiErrorResponse` and their types come from [`@qnx/client`](https://github.com/yatendra121/qnx/tree/main/packages/client), which describes them. You don't need to install it.
 
-```ts
-import { ApiErrorResponse, isApiErrorResponse, useAxios } from '@qnx/composables'
+## 💡 Good to know
 
-const { errorData } = useAxios('/users')
-
-if (isApiErrorResponse(errorData.value)) {
-  const response = new ApiErrorResponse(errorData.value)
-  response.getErrorCode() // 'validation_failed'
-  response.getErrors() // { email: ['The email is invalid.'] }, or {} when there are none
-}
-```
-
-See its readme for the full API.
+- **Destructure the result.** In a template, `users.isLoading` from `const users = useAxios(…)` is a ref, not its value, so `v-if` is always true.
+- **`data` is a shallow ref.** To change it, assign a new object: `data.value = { ...data.value, name }`.
+- **An empty success isn't a failure.** A 204 resolves with `""`, so compare the result of `execute()` with `undefined`.
+- **Leaving the page cancels a save.** If it must finish, send it with `useAsyncAxios`.
+- **Call `useAxios` before any `await`** in a function. After one, the request isn't cancelled on unmount or sent again. A top-level `await` in `<script setup>` is fine.
+- **In `<KeepAlive>`, build the URL from props,** not `useRoute()`. A hidden page still sees the route change, and would request `/users/undefined`.
+- **On a server,** `useAxios` sends the request but the page doesn't wait for it. Load the data with `useAsyncAxios` in `onServerPrefetch`, or use `immediate: false` and call `execute()` in `onMounted`. All visitors share the axios instance, so don't put a user's token in it.
+- **ES modules only.** `require()` works on Node 20.19 or later.
 
 ## ⬆️ Upgrading from 0.8
-
-Everything is imported from `@qnx/composables`.
 
 | 0.8 | 1.0 |
 | --- | --- |
@@ -277,12 +339,12 @@ Everything is imported from `@qnx/composables`.
 | `useAxios(url, config, { immediate })` | `useAxios(url, { ...config, immediate })` |
 | `useAxios`: aborting on unmount was optional | Always aborted on unmount |
 | `useAxios`: `data.value.field = x` re-renders (deep ref) | `data` is shallow: assign a new object |
-| `useAxios`: writing `loading` | `isLoading` is read-only; to show it in a store, see [A global loader](#a-global-loader) |
+| `useAxios`: writing `loading` | `isLoading` is read-only; to show it in a store, see [Show a global loader](#show-a-global-loader) |
 | `T` defaults to `any` | `T` defaults to `unknown`: pass the body type, as in `useAxios<User>()` |
 | `const { eResponse } = await useErrorResponse().getErrorResponse(e)` | `const { data } = readErrorResponse(e)`, which throws other failures again |
 | A 400 or 422 with an empty body fills `errorResponse` with it | It sets only `error`, and `readErrorResponse` throws it again |
 | Error bodies only for 400 and 422 | Also for any status whose body is a `@qnx/response` error, such as 404 or 409 |
-| `setHandleUnauthenticated(fn)` | Removed: add a response interceptor to your axios instance, as in [Quick start](#-quick-start) |
+| `setHandleUnauthenticated(fn)` | Removed: add a response interceptor to your axios instance, as in [Send users to the login page](#send-users-to-the-login-page) |
 | `useAsyncAxios(url, config, { cancelToken })` | `useAsyncAxios(url, { ...config, signal })` |
 | `cancelToken` export | Use an `AbortController` |
 | `objectToFormData(obj, form, namespace)` | `objectToFormData(obj)`; to add to an existing `FormData`, append the entries yourself. `""` and `null` are sent as empty strings instead of being left out |
