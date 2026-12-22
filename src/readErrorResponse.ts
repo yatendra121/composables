@@ -34,13 +34,13 @@ export interface ErrorResponse<T = ApiResponseValue> {
  * ```
  */
 export function readErrorResponse<T = ApiResponseValue>(error: unknown): ErrorResponse<T> {
-    const response = axios.isAxiosError(error) ? error.response : undefined;
+    // The body's shape is what the caller says it is; nothing at runtime can check it.
+    const response = axios.isAxiosError<T>(error) ? error.response : undefined;
     const isInvalid = response?.status === 400 || response?.status === 422;
     // An empty body has nothing to read; returned as is, it would look like no error at all.
     const hasBody = response?.data != null && response.data !== "";
     if (response && ((isInvalid && hasBody) || isApiErrorResponse(response.data))) {
-        // The body's shape is what the caller says it is; nothing at runtime can check it.
-        return { status: response.status, statusText: response.statusText, data: response.data as T };
+        return { status: response.status, statusText: response.statusText, data: response.data };
     }
     throw error;
 }

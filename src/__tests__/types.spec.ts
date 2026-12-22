@@ -1,8 +1,8 @@
 import { describe, expectTypeOf, test } from "vitest";
-import { reactive } from "vue";
+import { computed, reactive, readonly, ref } from "vue";
 import type { Ref } from "vue";
 import type { UseAxiosReturn } from "../";
-import { objectToFormData, objectToQueryString, useAsyncAxios, useAxios } from "../";
+import { objectToFormData, objectToQueryString, readErrorResponse, useAsyncAxios, useAxios } from "../";
 
 // Compile-time checks: `pnpm type-check` fails when one breaks. The bodies never run.
 const never = false as boolean;
@@ -29,6 +29,27 @@ describe("types", () => {
         if (never) {
             expectTypeOf(useAsyncAxios<Filters>("/x")).toEqualTypeOf<Promise<Filters>>();
             expectTypeOf(useAsyncAxios("/x")).toEqualTypeOf<Promise<unknown>>();
+        }
+    });
+
+    test("useAxios takes any string URL, but not one that may be missing", () => {
+        if (never) {
+            useAxios(ref("/x"));
+            useAxios(readonly(ref("/x")));
+            useAxios(computed(() => "/x"));
+            useAxios(() => "/x");
+            // @ts-expect-error -- wait for the value with immediate: false instead
+            useAxios(() => undefined as string | undefined);
+        }
+    });
+
+    test("bodies are unknown until given a type, and data and execute() may be undefined", () => {
+        if (never) {
+            const { data, execute } = useAxios<Filters>("/x");
+            expectTypeOf(data.value).toEqualTypeOf<Filters | undefined>();
+            expectTypeOf(execute({ params: { page: 1 } })).toEqualTypeOf<Promise<Filters | undefined>>();
+            expectTypeOf(useAxios("/x").data.value).toEqualTypeOf<unknown>();
+            expectTypeOf(readErrorResponse<{ detail: string }>(0).data).toEqualTypeOf<{ detail: string }>();
         }
     });
 

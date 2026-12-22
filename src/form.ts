@@ -9,7 +9,8 @@
  * - anything else (`undefined`, functions) is left out
  */
 const walk = (obj: object, visit: (key: string, value: string | Blob) => void, prefix = ""): void => {
-    for (const [property, value] of Object.entries(obj)) {
+    const entries: [string, unknown][] = Object.entries(obj);
+    for (const [property, value] of entries) {
         const key = prefix ? `${prefix}[${property}]` : property;
 
         if (value instanceof Date) {

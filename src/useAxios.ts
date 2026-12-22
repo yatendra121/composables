@@ -36,8 +36,8 @@ export interface UseAxiosReturn<T = unknown, E = ApiResponseValue> {
     isLoading: Readonly<Ref<boolean>>;
     /**
      * Sends the request, with `config` merged over the options, and resolves with the body,
-     * or `undefined` if it failed or was aborted (an empty body is `""`). Never rejects. A request still in flight
-     * is aborted first.
+     * or `undefined` if it failed or was aborted (an empty body is `""`). Never rejects. A
+     * request still in flight is aborted first.
      */
     execute: (config?: UseAxiosConfig) => Promise<T | undefined>;
     /** Aborts the request in flight. Unmounting the component does this too. */
@@ -101,7 +101,7 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
             if (signal.aborted) return undefined;
             data.value = response.data;
             return response.data;
-        } catch (e: unknown) {
+        } catch (e) {
             if (signal.aborted || axios.isCancel(e)) return undefined;
             error.value = e instanceof Error ? e : new Error(String(e), { cause: e });
             try {
