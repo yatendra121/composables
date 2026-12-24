@@ -158,6 +158,7 @@ const save = async () => {
 - `errorData` is the error body: `errors` has the field errors, and `error` a message, as [`@qnx/response`](https://github.com/yatendra121/qnx) sends them. Your API sends something else? See [TypeScript](#typescript).
 - Disable the button while saving, or a second click can save twice.
 - If the form is a `ref`, pass `form.value`.
+- Leaving the page cancels the save, which may then never reach the server. If it must finish, send it with [`useAsyncAxios`](#useasyncaxios).
 
 To upload files, convert the form: `execute({ data: objectToFormData(form) })`.
 
@@ -187,11 +188,37 @@ export async function login(email: string, password: string) {
 
 ### Wait for a value
 
-When the URL needs something that loads later, send the request once it's there:
+Nothing is sent while the URL is empty, so put what it needs in front of it:
 
 ```ts
-const { data: orders, execute } = useAxios<Order[]>(() => `/users/${user.value?.id}/orders`, { immediate: false })
-watch(user, (value) => value && void execute(), { immediate: true })
+const storeId = ref<number>()
+const { data: stock } = useAxios<Item[]>(() => storeId.value && `/stores/${storeId.value}/stock`)
+```
+
+The request is sent once there is a store, and again when it changes. When there is none any more, a request in flight is cancelled and `data` is cleared.
+
+### Wrap it for your API
+
+If your API wraps every body, such as the `{ data, message }` that `@qnx/response` sends, unwrap it in one place instead of on every page:
+
+```ts
+// useApi.ts
+import { computed } from 'vue'
+import { useAxios } from '@qnx/composables'
+
+export function useApi<T>(url: Parameters<typeof useAxios>[0]) {
+  const { data: body, error, errorData, isLoading, execute } = useAxios<{ data: T }>(url)
+  return {
+    data: computed(() => body.value?.data),
+    error: computed(() => error.value && (errorData.value?.error ?? "Couldn't load this. Try again.")),
+    isLoading,
+    reload: () => execute()
+  }
+}
+```
+
+```ts
+const { data: user, error, isLoading, reload } = useApi<User>(() => `/users/${props.id}`)
 ```
 
 ### Show a global loader
@@ -227,9 +254,14 @@ useAxios<ApiSuccessResponseValue<User>>('/users/1').data.value?.data?.name
 
 // The API's error bodies have another shape
 useAxios<User, { detail: string }>('/users/1').errorData.value?.detail
+```
 
-// Your own composable
-const useUser = (id: MaybeRefOrGetter<number>) => useAxios<User>(() => `/users/${toValue(id)}`)
+If your interceptors read an option of your own, declare it once and every request accepts it:
+
+```ts
+declare module 'axios' {
+  interface AxiosRequestConfig { skipErrorToast?: boolean }
+}
 ```
 
 The types `UseAxiosOptions`, `UseAxiosConfig` (what `execute()` takes), `UseAxiosReturn` and `ErrorResponse` are exported too.
@@ -239,22 +271,25 @@ The types `UseAxiosOptions`, `UseAxiosConfig` (what `execute()` takes), `UseAxio
 ### useAxios
 
 ```ts
-useAxios<T = unknown, E = ApiResponseValue>(url: MaybeRefOrGetter<string>, options?: UseAxiosOptions): UseAxiosReturn<T, E>
+useAxios<T = unknown, E = ApiResponseValue>(
+  url: MaybeRefOrGetter<string | false | 0 | null | undefined>,
+  options?: UseAxiosOptions
+): UseAxiosReturn<T, E>
 ```
 
 | Parameter | |
 | --- | --- |
-| `url` | A string, or a ref or function that returns one. When it changes, the request is sent again |
+| `url` | A string, or a ref or function that returns one. When it changes, the request is sent again. While it's empty (`undefined`, `null`, `false`, `0` or `""`), nothing is sent |
 | `options` | axios's [request config](https://axios-http.com/docs/req_config), without `url` and `signal`, plus `immediate` |
 | `options.immediate` | `true` by default. With `false`, nothing is sent until you call `execute()` |
 
 | Returns | |
 | --- | --- |
-| `data` | A ref with the body of the last successful response |
+| `data` | A ref with the body of the last successful response. Cleared while the URL is empty |
 | `error` | A ref with the error, set by every failure. `error.value.response` is there if the server answered |
 | `errorData` | A ref with the error body, when there is one [`readErrorResponse`](#readerrorresponse) can read |
 | `isLoading` | A read-only ref, `true` while a request is in flight |
-| `execute(config?)` | Sends the request. `config` replaces options of the same name for this request. Resolves with the body, or `undefined` if the request failed or was cancelled |
+| `execute(config?)` | Sends the request. `config` replaces options of the same name for this request. Resolves with the body, or `undefined` if the request failed, was cancelled or has no URL |
 | `abort()` | Cancels the request in flight |
 
 ### useAsyncAxios
@@ -322,7 +357,7 @@ Sets the axios instance used by every request sent after it. Without it, request
 - **An empty success isn't a failure.** A 204 resolves with `""`, so compare the result of `execute()` with `undefined`.
 - **Encode text in a URL path,** such as an id from the route: `` `/users/${encodeURIComponent(id)}` ``. Otherwise `../admin` requests a different endpoint, with the user's token.
 - **Don't log or send `error` whole.** It's axios's error, and can hold the request's token and body, such as a password. Use `error.value.message` and `error.value.response?.status`.
-- **Leaving the page cancels a save.** If it must finish, send it with `useAsyncAxios`.
+- **Keep the parentheses in `@saved="execute()"`.** With `@saved="execute"`, the event's value would be used as the request's config.
 - **Call `useAxios` before any `await`** in a function. After one, the request isn't cancelled on unmount or sent again. A top-level `await` in `<script setup>` is fine.
 - **In `<KeepAlive>`, build the URL from props,** not `useRoute()`. A hidden page still sees the route change, and would request `/users/undefined`.
 - **On a server,** `useAxios` sends the request but the page doesn't wait for it. Load the data with `useAsyncAxios` in `onServerPrefetch`, or use `immediate: false` and call `execute()` in `onMounted`. All visitors share the axios instance, so don't put a user's token in it.
@@ -337,9 +372,10 @@ Sets the axios instance used by every request sent after it. Without it, request
 | `AxiosPlugin.getInstance()` | Keep your own reference to the instance you set |
 | `useAxios`: `response`, `loading`, `cancel()` | `data`, `isLoading`, `abort()` |
 | `useAxios`: `errorResponse` | `errorData`, typed `ApiResponseValue`; every failure also sets `error` |
-| `useAxios`: `finished`, `aborted`, `canceled` | Removed; use `isLoading` |
-| `useAxios(url, config, { immediate })` | `useAxios(url, { ...config, immediate })` |
-| `useAxios`: aborting on unmount was optional | Always aborted on unmount |
+| `useAxios`: `error.value.cause` | `error.value`, which is axios's own error with its `response` |
+| `useAxios`: `finished`, `isFinished`, `aborted`, `canceled` | Removed; use `isLoading` |
+| `useAxios`: a request goes on after its component unmounts | It's cancelled on unmount |
+| `useAsyncAxiosGenerator` | Removed: request each page with `useAsyncAxios` |
 | `useAxios`: `data.value.field = x` re-renders (deep ref) | `data` is shallow: assign a new object |
 | `useAxios`: writing `loading` | `isLoading` is read-only; to show it in a store, see [Show a global loader](#show-a-global-loader) |
 | `T` defaults to `any` | `T` defaults to `unknown`: pass the body type, as in `useAxios<User>()` |

@@ -32,14 +32,24 @@ describe("types", () => {
         }
     });
 
-    test("useAxios takes any string URL, but not one that may be missing", () => {
+    test("useAxios takes any string URL, or an empty value while there is none", () => {
         if (never) {
             useAxios(ref("/x"));
             useAxios(readonly(ref("/x")));
             useAxios(computed(() => "/x"));
             useAxios(() => "/x");
-            // @ts-expect-error -- wait for the value with immediate: false instead
-            useAxios(() => undefined as string | undefined);
+            useAxios(ref<string>());
+
+            // What `condition && url` gives for a missing object, an id and a permission.
+            const user = ref<{ id: number }>();
+            const id = ref<number | null>(null);
+            const canView = ref(false);
+            useAxios(() => user.value && `/users/${user.value.id}`);
+            useAxios(() => id.value && `/users/${id.value}`);
+            useAxios(() => canView.value && "/stock");
+            useAxios(canView.value && "/stock");
+            // @ts-expect-error -- an id isn't a URL
+            useAxios(() => 5);
         }
     });
 

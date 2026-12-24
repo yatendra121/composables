@@ -330,6 +330,70 @@ describe("useAxios", () => {
         scope.stop();
     });
 
+    test.each([[undefined], [null], [false], [0], [""]] as const)("sends nothing while the URL is %j", async (empty) => {
+        const { data, error, execute, isLoading } = useAxios(() => empty);
+        expect(isLoading.value).toBe(false);
+        const loadingChanged = vi.fn();
+        const stop = watch(isLoading, loadingChanged, { flush: "sync" });
+
+        await expect(execute()).resolves.toBeUndefined();
+
+        expect(api.requests).toHaveLength(0);
+        expect(data.value).toBeUndefined();
+        expect(error.value).toBeUndefined();
+        expect(loadingChanged).not.toHaveBeenCalled();
+        stop();
+    });
+
+    test("when the URL becomes empty, clears the last answer; sends again when there is one", async () => {
+        const id = ref<number | undefined>(1);
+        const { result, scope } = inScope(() => useAxios<string>(() => id.value && `/users/${id.value}`));
+        await flush();
+        api.requests[0].respond(200, "Ann");
+        await flush();
+        expect(result.data.value).toBe("Ann");
+
+        id.value = undefined;
+        await nextTick();
+        expect(result.data.value).toBeUndefined();
+
+        id.value = 2;
+        await nextTick();
+        await flush();
+        expect(api.requests.map(({ url }) => url)).toEqual(["/users/1", "/users/2"]);
+        scope.stop();
+    });
+
+    test("when the URL becomes empty mid-request, aborts the request and stops loading", async () => {
+        const id = ref<number | undefined>(1);
+        const { result, scope } = inScope(() => useAxios(() => id.value && `/users/${id.value}`));
+        await flush();
+        expect(result.isLoading.value).toBe(true);
+
+        id.value = undefined;
+        await nextTick();
+
+        expect(api.requests[0].aborted).toBe(true);
+        expect(result.isLoading.value).toBe(false);
+        scope.stop();
+    });
+
+    test("when the URL becomes empty, clears the last failure too", async () => {
+        const id = ref<number | undefined>(1);
+        const { result, scope } = inScope(() => useAxios(() => id.value && `/users/${id.value}`));
+        await flush();
+        api.requests[0].respond(422, { error: "Invalid", errorCode: "validation_failed" });
+        await flush();
+        expect(result.errorData.value).toBeDefined();
+
+        id.value = undefined;
+        await nextTick();
+
+        expect(result.error.value).toBeUndefined();
+        expect(result.errorData.value).toBeUndefined();
+        scope.stop();
+    });
+
     test("data keeps its value when the next request fails", async () => {
         const { data, error, execute } = useAxios<string>("/x");
         await flush();
@@ -534,23 +598,52 @@ describe("useAxios in components", () => {
         app.unmount();
     });
 
-    test("with immediate: false and a watch, waits for the value the URL needs", async () => {
-        const user = ref<{ id: number }>();
-        const Orders = defineComponent(() => {
-            const { data, error, execute } = useAxios<string>(() => `/users/${user.value!.id}/orders`, {
-                immediate: false
-            });
-            watch(user, (value) => value && void execute(), { immediate: true });
-            return () => h("p", error.value ? "Failed" : (data.value ?? "Waiting"));
+    test("waits for the value the URL needs, then follows the filters in it", async () => {
+        const storeId = ref("");
+        const lowOnly = ref(false);
+        const Stock = defineComponent(() => {
+            const { data, error, isLoading } = useAxios<string>(
+                () => storeId.value && `/stores/${storeId.value}/stock?low=${lowOnly.value}`
+            );
+            return () => h("p", error.value ? "Failed" : isLoading.value ? "Loading" : (data.value ?? "Choose a store"));
         });
-        const app = mount(Orders);
+        const app = mount(Stock);
         await settle();
-        expect(root.textContent).toBe("Waiting");
-        expect(api.requests).toHaveLength(0);
+        expect(root.textContent).toBe("Choose a store");
 
-        user.value = { id: 5 };
+        storeId.value = "a";
         await settle();
-        expect(api.requests.map(({ url }) => url)).toEqual(["/users/5/orders"]);
+        expect(root.textContent).toBe("Loading");
+        lowOnly.value = true;
+        await settle();
+        api.requests[1].respond(200, "3 items");
+        await settle();
+        expect(root.textContent).toBe("3 items");
+        expect(api.requests.map(({ url }) => url)).toEqual(["/stores/a/stock?low=false", "/stores/a/stock?low=true"]);
+
+        storeId.value = "";
+        await settle();
+        expect(root.textContent).toBe("Choose a store");
+        app.unmount();
+    });
+
+    test("two instances of a component keep their own state; unmounting one leaves the other's request", async () => {
+        const showFirst = ref(true);
+        const app = mount({
+            render: () => [showFirst.value && h(Profile, { id: 1 }), h(Profile, { id: 2 })]
+        });
+        await flush();
+
+        showFirst.value = false;
+        await nextTick();
+        expect(api.requests.map(({ url, aborted }) => [url, aborted])).toEqual([
+            ["/users/1", true],
+            ["/users/2", false]
+        ]);
+
+        api.requests[1].respond(200, { name: "Bob" });
+        await settle();
+        expect(root.textContent).toBe("Bob");
         app.unmount();
     });
 

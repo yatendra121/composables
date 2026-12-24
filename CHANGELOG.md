@@ -1,8 +1,21 @@
 ## Unreleased
 
+Breaking changes
+
+- useAxios: nothing is sent while the URL is an empty string. `useAxios('')` used to request the instance's `baseURL`; pass `'/'` or the whole URL instead
+
+Features
+
+- useAxios: the URL can be empty (`undefined`, `null`, `false`, `0` or `""`) while there is nothing to request, as in `` useAxios(() => storeId.value && `/stores/${storeId.value}/stock`) ``. The request is sent once there is a URL. When it becomes empty again, a request in flight is aborted, and `data` and the errors are cleared. The readme's way to wait for a value, `immediate: false` with a `watch`, didn't follow the other values in the URL and kept the old `data`
+
 Package
 
 - `dist` is compiled by TypeScript alone, one file per source file, instead of bundled. What you import is the same
+
+Docs
+
+- The readme shows how to wrap `useAxios` once for an API that wraps every body, and how to declare your own request options
+- The readme's "Upgrading from 0.8" table listed options that 0.8 never had, and missed `useAsyncAxiosGenerator`
 
 ## 1.0.0-beta.4 (2026-12-22)
 

@@ -19,7 +19,10 @@ export interface UseAxiosOptions extends UseAxiosConfig {
 }
 
 export interface UseAxiosReturn<T = unknown, E = ApiResponseValue> {
-    /** The body of the latest successful response. Replaced, not mutated, by a new one. */
+    /**
+     * The body of the latest successful response. Replaced, not mutated, by a new one, and
+     * cleared while the URL is empty.
+     */
     data: ShallowRef<T | undefined>;
     /**
      * The failed request's error, whatever the reason. If the server answered, it has the
@@ -37,8 +40,8 @@ export interface UseAxiosReturn<T = unknown, E = ApiResponseValue> {
     isLoading: Readonly<Ref<boolean>>;
     /**
      * Sends the request, with `config` merged over the options, and resolves with the body,
-     * or `undefined` if it failed or was aborted (an empty body is `""`). Never rejects. A
-     * request still in flight is aborted first.
+     * or `undefined` if it failed, was aborted or has no URL (an empty body is `""`). Never
+     * rejects. A request still in flight is aborted first.
      */
     execute: (config?: UseAxiosConfig) => Promise<T | undefined>;
     /** Aborts the request in flight. Unmounting the component does this too. */
@@ -50,6 +53,8 @@ export interface UseAxiosReturn<T = unknown, E = ApiResponseValue> {
  * the request in flight is aborted when it unmounts.
  *
  * @param url - The URL, or a ref or getter returning it, such as `` () => `/users/${props.id}` ``.
+ *   While it's empty (`undefined`, `null`, `false`, `0` or `""`), nothing is sent, so
+ *   `` () => props.id && `/users/${props.id}` `` waits for the id.
  * @typeParam T - The response body.
  * @typeParam E - The error body in `errorData`. Defaults to a `@qnx/response` body, with every
  *   field optional: a 400 or 422 from something else may have no `errorCode`.
@@ -66,7 +71,7 @@ export interface UseAxiosReturn<T = unknown, E = ApiResponseValue> {
  * ```
  */
 export function useAxios<T = unknown, E = ApiResponseValue>(
-    url: MaybeRefOrGetter<string>,
+    url: MaybeRefOrGetter<string | false | 0 | null | undefined>,
     options: UseAxiosOptions = {}
 ): UseAxiosReturn<T, E> {
     const { immediate = true, ...config } = options;
@@ -89,12 +94,18 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
         controller?.abort();
         controller = new AbortController();
         const { signal } = controller;
-        isLoading.value = true;
         errorData.value = undefined;
         error.value = undefined;
 
         try {
-            const response = await getAxiosInstance()<T>(toValue(url), {
+            const currentUrl = toValue(url);
+            isLoading.value = !!currentUrl;
+            if (!currentUrl) {
+                // What was loaded belongs to the old URL, such as a record no longer selected.
+                data.value = undefined;
+                return undefined;
+            }
+            const response = await getAxiosInstance()<T>(currentUrl, {
                 ...config,
                 ...overrides,
                 signal
