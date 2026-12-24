@@ -1,3 +1,9 @@
+## Unreleased
+
+Package
+
+- `dist` is compiled by TypeScript alone, one file per source file, instead of bundled. What you import is the same
+
 ## 1.0.0-beta.4 (2026-12-22)
 
 Breaking changes

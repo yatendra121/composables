@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { computed, reactive } from "vue";
-import { objectToFormData, objectToQueryString } from "../form";
+import { objectToFormData, objectToQueryString } from "../form.js";
 
 /** Declared as an interface on purpose: interfaces have no implicit index signature. */
 interface Profile {

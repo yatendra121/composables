@@ -19,8 +19,8 @@ import { withAsyncContext } from "vue";
 import type { Component, Ref, ShallowRef } from "vue";
 import type { ApiResponseValue } from "@qnx/client";
 import type { AxiosRequestConfig } from "axios";
-import { setAxiosInstance, useAxios } from "../";
-import { deferredAxios, flush } from "./helpers";
+import { setAxiosInstance, useAxios } from "../index.js";
+import { deferredAxios, flush } from "./helpers.js";
 
 let api: ReturnType<typeof deferredAxios>;
 let warn: ReturnType<typeof vi.spyOn>;

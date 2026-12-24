@@ -1,8 +1,8 @@
 import { describe, expectTypeOf, test } from "vitest";
 import { computed, reactive, readonly, ref } from "vue";
 import type { Ref } from "vue";
-import type { UseAxiosReturn } from "../";
-import { objectToFormData, objectToQueryString, readErrorResponse, useAsyncAxios, useAxios } from "../";
+import type { UseAxiosReturn } from "../index.js";
+import { objectToFormData, objectToQueryString, readErrorResponse, useAsyncAxios, useAxios } from "../index.js";
 
 // Compile-time checks: `pnpm type-check` fails when one breaks. The bodies never run.
 const never = false as boolean;

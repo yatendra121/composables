@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import * as entry from "../";
+import * as entry from "../index.js";
 
 // A name added or dropped here is a change to the public API, so it should be on purpose.
 describe("@qnx/composables", () => {

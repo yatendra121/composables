@@ -1,9 +1,11 @@
 {
-    // Type-checks the specs and vite.config.ts, which run in Node. Kept apart from
+    // Type-checks the specs and vitest.config.ts, which run in Node. Kept apart from
     // tsconfig.json, which builds the library, so library code can't reach for Node APIs.
     "extends": "./tsconfig.json",
     "compilerOptions": {
+        "rootDir": ".",
+        "noEmit": true,
         "types": ["node"]
     },
-    "include": ["src/**/*.ts", "vite.config.ts"]
+    "include": ["src/**/*.ts", "vitest.config.ts"]
 }

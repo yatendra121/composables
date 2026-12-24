@@ -3,8 +3,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import axios from "axios";
 import { defineComponent, h, nextTick, onServerPrefetch, ref } from "vue";
 import { renderToString } from "vue/server-renderer";
-import { setAxiosInstance, useAxios } from "../";
-import { deferredAxios, flush } from "./helpers";
+import { setAxiosInstance, useAxios } from "../index.js";
+import { deferredAxios, flush } from "./helpers.js";
 
 let api: ReturnType<typeof deferredAxios>;
 

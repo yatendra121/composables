@@ -1,14 +1,19 @@
 {
+    // Builds the library (`tsc`) into dist. tsconfig.test.json checks the specs.
     "compilerOptions": {
-        "target": "ESNext",
-        "module": "ESNext",
-        "moduleResolution": "bundler",
+        // Node 20.19, the oldest the package supports, runs ES2022.
+        "target": "es2022",
+        // Makes the compiler ask for the .js in relative imports: Node needs it, and they are
+        // emitted as written.
+        "module": "nodenext",
+        "rootDir": "src",
+        "outDir": "dist",
+        "declaration": true,
         "strict": true,
         "noUnusedLocals": true,
         "noUnusedParameters": true,
         "noImplicitReturns": true,
         "skipLibCheck": true,
-        "noEmit": true,
         // No ambient types: the library runs in browsers, so it can't reach for Node APIs.
         "types": []
     },

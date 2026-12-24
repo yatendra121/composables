@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "vitest";
 import axios from "axios";
-import { setAxiosInstance, useAsyncAxios } from "../";
-import { deferredAxios, flush } from "./helpers";
+import { setAxiosInstance, useAsyncAxios } from "../index.js";
+import { deferredAxios, flush } from "./helpers.js";
 
 afterEach(() => setAxiosInstance(axios));
 

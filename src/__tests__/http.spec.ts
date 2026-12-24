@@ -2,7 +2,7 @@
 import http from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import axios, { AxiosError } from "axios";
-import { objectToQueryString, readErrorResponse, setAxiosInstance, useAsyncAxios, useAxios } from "../";
+import { objectToQueryString, readErrorResponse, setAxiosInstance, useAsyncAxios, useAxios } from "../index.js";
 
 // End to end: real axios, with its Node http adapter, against a real HTTP server, and no
 // DOM, as on a server or in a worker.

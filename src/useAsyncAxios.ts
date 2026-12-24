@@ -1,4 +1,4 @@
-import { getAxiosInstance } from "./instance";
+import { getAxiosInstance } from "./instance.js";
 import type { AxiosRequestConfig } from "axios";
 
 /**

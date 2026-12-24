@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
 import { AxiosError } from "axios";
-import { readErrorResponse } from "../readErrorResponse";
-import { responseError } from "./helpers";
+import { readErrorResponse } from "../readErrorResponse.js";
+import { responseError } from "./helpers.js";
 import type { ApiResponseValue } from "@qnx/client";
 
 describe("readErrorResponse", () => {
