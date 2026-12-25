@@ -2,6 +2,7 @@
 import http from "node:http";
 import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import axios, { AxiosError } from "axios";
+import { effectScope } from "vue";
 import { objectToQueryString, readErrorResponse, setAxiosInstance, useAsyncAxios, useAxios } from "../index.js";
 
 // End to end: real axios, with its Node http adapter, against a real HTTP server, and no
@@ -12,6 +13,7 @@ const conflict = { message: "Email is taken.", errorCode: "conflict" };
 
 let slowRequests = 0;
 let closedEarly = 0;
+let saves: string[] = [];
 let base = "";
 
 const json = (res: http.ServerResponse, status: number, body: unknown) => {
@@ -27,6 +29,9 @@ const server = http.createServer((req, res) => {
         switch (url.pathname) {
             case "/echo":
                 return json(res, 200, { method: req.method, query: url.search, body: body ? (JSON.parse(body) as unknown) : null });
+            case "/save":
+                saves.push(body);
+                return json(res, 201, { id: 1 });
             case "/422":
                 return json(res, 422, validation);
             case "/409":
@@ -66,6 +71,7 @@ afterAll(async () => {
 beforeEach(() => {
     slowRequests = 0;
     closedEarly = 0;
+    saves = [];
     setAxiosInstance(axios.create({ baseURL: base }));
 });
 
@@ -152,5 +158,16 @@ describe("over HTTP", () => {
 
         await until(() => expect(closedEarly).toBe(1));
         expect(isLoading.value).toBe(false);
+    });
+
+    test("a save reaches the server though its page is left right away", async () => {
+        const scope = effectScope();
+        const { execute } = scope.run(() => useAxios("/save", { method: "POST", immediate: false }))!;
+
+        const saved = execute({ data: { name: "Ann" } });
+        scope.stop();
+
+        await expect(saved).resolves.toBeUndefined();
+        expect(saves).toEqual(['{"name":"Ann"}']);
     });
 });

@@ -472,6 +472,57 @@ describe("useAxios", () => {
         expect(api.requests).toHaveLength(1);
     });
 
+    test.each([
+        { options: {}, config: {}, aborted: true },
+        { options: { method: "GET" }, config: {}, aborted: true },
+        { options: { method: "POST" }, config: {}, aborted: false },
+        // A save sent with the execute() of a useAxios that loads.
+        { options: {}, config: { method: "put" }, aborted: false }
+    ])("stopping the scope during execute($config), with options $options: aborted is $aborted", async (sent) => {
+        const { result, scope } = inScope(() => useAxios("/users/1", { ...sent.options, immediate: false }));
+        void result.execute(sent.config);
+        await flush();
+
+        scope.stop();
+
+        expect(api.requests[0].aborted).toBe(sent.aborted);
+    });
+
+    test("a save that fails after the scope stopped still sets error", async () => {
+        const { result, scope } = inScope(() => useAxios("/users", { method: "POST", immediate: false }));
+        const saved = result.execute();
+        await flush();
+        scope.stop();
+
+        api.requests[0].respond(500, "<h1>Server Error</h1>");
+
+        await expect(saved).resolves.toBeUndefined();
+        expect(result.error.value?.response?.status).toBe(500);
+        expect(result.isLoading.value).toBe(false);
+    });
+
+    test("abort() still cancels a save after the scope stopped", async () => {
+        const { result, scope } = inScope(() => useAxios("/users", { method: "POST", immediate: false }));
+        void result.execute();
+        await flush();
+        scope.stop();
+
+        result.abort();
+
+        expect(api.requests[0].aborted).toBe(true);
+    });
+
+    test("a request sent after the scope stopped, such as an undo, gets its answer", async () => {
+        const { result, scope } = inScope(() => useAxios<string>("/restore", { method: "POST", immediate: false }));
+        scope.stop();
+
+        const restored = result.execute();
+        await flush();
+        api.requests[0].respond(200, "Ann");
+
+        await expect(restored).resolves.toBe("Ann");
+    });
+
     test("outside a scope, a getter URL adds no watcher and nothing warns", async () => {
         const id = ref(1);
         useAxios(() => `/users/${id.value}`);
@@ -672,6 +723,31 @@ describe("useAxios in components", () => {
 
         expect(api.requests[0].aborted).toBe(true);
         expect(root.textContent).toBe("gone");
+        app.unmount();
+    });
+
+    test("leaving a page mid-save lets the save finish, without the redirect after it", async () => {
+        const redirect = vi.fn();
+        const Form = defineComponent(() => {
+            const { execute, isLoading } = useAxios("/users", { method: "POST", immediate: false });
+            const save = async () => {
+                if ((await execute({ data: { name: "Ann" } })) !== undefined) redirect();
+            };
+            return () => h("button", { onClick: save }, isLoading.value ? "Saving" : "Save");
+        });
+        const show = ref(true);
+        const app = mount({ render: () => (show.value ? h(Form) : h("p", "Another page")) });
+        root.querySelector("button")!.click();
+        await settle();
+        expect(root.textContent).toBe("Saving");
+
+        show.value = false;
+        await nextTick();
+        expect(api.requests[0].aborted).toBe(false);
+        api.requests[0].respond(201, { id: 1 });
+        await settle();
+
+        expect(redirect).not.toHaveBeenCalled();
         app.unmount();
     });
 

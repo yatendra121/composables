@@ -40,17 +40,18 @@ export interface UseAxiosReturn<T = unknown, E = ApiResponseValue> {
     isLoading: Readonly<Ref<boolean>>;
     /**
      * Sends the request, with `config` merged over the options, and resolves with the body,
-     * or `undefined` if it failed, was aborted or has no URL (an empty body is `""`). Never
-     * rejects. A request still in flight is aborted first.
+     * or `undefined` if it failed, was aborted, has no URL, or its component unmounted meanwhile
+     * (an empty body is `""`). Never rejects. A request still in flight is aborted first.
      */
     execute: (config?: UseAxiosConfig) => Promise<T | undefined>;
-    /** Aborts the request in flight. Unmounting the component does this too. */
+    /** Aborts the request in flight. Unmounting the component does this too, unless it's a save. */
     abort: () => void;
 }
 
 /**
- * Sends a request and keeps its body, errors and loading state in refs. In a component,
- * the request in flight is aborted when it unmounts.
+ * Sends a request and keeps its body, errors and loading state in refs. When its component
+ * unmounts, a GET in flight is aborted. Any other request, such as a save, goes on to the
+ * server, but `execute()` resolves with `undefined`, so a redirect after it doesn't run.
  *
  * @param url - The URL, or a ref or getter returning it, such as `` () => `/users/${props.id}` ``.
  *   While it's empty (`undefined`, `null`, `false`, `0` or `""`), nothing is sent, so
@@ -83,6 +84,10 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
 
     // The controller of the request in flight, if any. An aborted request never writes the refs.
     let controller: AbortController | undefined;
+    // Whether that request is a save (anything but a GET), which unmounting must not abort.
+    let isSave = false;
+    // The signal of a save that was in flight when the component unmounted.
+    let orphan: AbortSignal | undefined;
 
     const abort = () => {
         controller?.abort();
@@ -105,12 +110,12 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
                 data.value = undefined;
                 return undefined;
             }
-            const response = await getAxiosInstance()<T>(currentUrl, {
-                ...config,
-                ...overrides,
-                signal
-            });
-            if (signal.aborted) return undefined;
+            const request = { ...config, ...overrides, signal };
+            isSave = (request.method || "get").toLowerCase() !== "get";
+            const response = await getAxiosInstance()<T>(currentUrl, request);
+            // An orphan is saved, but the user has left the page: what the caller does with the
+            // body, such as a redirect, mustn't happen any more.
+            if (signal.aborted || signal === orphan) return undefined;
             data.value = response.data;
             return response.data;
         } catch (e) {
@@ -147,7 +152,10 @@ export function useAxios<T = unknown, E = ApiResponseValue>(
     // Outside a component or effect scope there is nothing to unmount, and a watcher
     // would never be stopped.
     if (getCurrentScope()) {
-        onScopeDispose(abort);
+        onScopeDispose(() => {
+            if (isSave) orphan = controller?.signal;
+            else abort();
+        });
         if (immediate && typeof url !== "string") watch(watchedUrl, () => void execute());
     }
 

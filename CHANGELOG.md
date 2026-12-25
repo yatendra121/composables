@@ -3,6 +3,7 @@
 Breaking changes
 
 - useAxios: nothing is sent while the URL is an empty string. `useAxios('')` used to request the instance's `baseURL`; pass `'/'` or the whole URL instead
+- useAxios: unmounting the component no longer aborts a save, meaning any request but a GET. A large upload, or any save on a slow connection, could be lost without an error. After unmounting, `execute()` still resolves with `undefined`, so a redirect after it doesn't run, and `error` is set if the save fails. To abort a save as before, call `abort()` in `onBeforeUnmount`
 
 Features
 

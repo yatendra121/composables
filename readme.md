@@ -154,11 +154,11 @@ const save = async () => {
 </template>
 ```
 
-- `execute()` never rejects. It resolves with `undefined` when the request failed.
+- `execute()` never rejects. It resolves with `undefined` when the request failed, and when the user has left the page. To see whether it failed, check `error`.
 - `errorData` is the error body: `errors` has the field errors, and `error` a message, as [`@qnx/response`](https://github.com/yatendra121/qnx) sends them. Your API sends something else? See [TypeScript](#typescript).
 - Disable the button while saving, or a second click can save twice.
 - If the form is a `ref`, pass `form.value`.
-- Leaving the page cancels the save, which may then never reach the server. If it must finish, send it with [`useAsyncAxios`](#useasyncaxios).
+- Opening another page of your app doesn't cancel the save, but code after `execute()` that needs the body, such as a redirect, doesn't run. For code that must run even then, use [`useAsyncAxios`](#useasyncaxios). Closing the tab can still cancel the save.
 
 To upload files, convert the form: `execute({ data: objectToFormData(form) })`.
 
@@ -289,8 +289,10 @@ useAxios<T = unknown, E = ApiResponseValue>(
 | `error` | A ref with the error, set by every failure. `error.value.response` is there if the server answered |
 | `errorData` | A ref with the error body, when there is one [`readErrorResponse`](#readerrorresponse) can read |
 | `isLoading` | A read-only ref, `true` while a request is in flight |
-| `execute(config?)` | Sends the request. `config` replaces options of the same name for this request. Resolves with the body, or `undefined` if the request failed, was cancelled or has no URL |
+| `execute(config?)` | Sends the request. `config` replaces options of the same name for this request. Resolves with the body, or `undefined` if the request failed, was cancelled, has no URL, or its component unmounted meanwhile |
 | `abort()` | Cancels the request in flight |
+
+When the component unmounts, a GET in flight is cancelled. Any other request, such as a save, goes on.
 
 ### useAsyncAxios
 
@@ -374,7 +376,7 @@ Sets the axios instance used by every request sent after it. Without it, request
 | `useAxios`: `errorResponse` | `errorData`, typed `ApiResponseValue`; every failure also sets `error` |
 | `useAxios`: `error.value.cause` | `error.value`, which is axios's own error with its `response` |
 | `useAxios`: `finished`, `isFinished`, `aborted`, `canceled` | Removed; use `isLoading` |
-| `useAxios`: a request goes on after its component unmounts | It's cancelled on unmount |
+| `useAxios`: a GET goes on after its component unmounts | It's cancelled on unmount |
 | `useAsyncAxiosGenerator` | Removed: request each page with `useAsyncAxios` |
 | `useAxios`: `data.value.field = x` re-renders (deep ref) | `data` is shallow: assign a new object |
 | `useAxios`: writing `loading` | `isLoading` is read-only; to show it in a store, see [Show a global loader](#show-a-global-loader) |
